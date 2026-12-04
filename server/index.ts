@@ -19,6 +19,7 @@ import { registerAiRoutes } from './ai.js'
 import { systemStats } from './system.js'
 import { seedDemo } from './demo.js'
 import { buildDocx, buildEpub, searchAll } from './export.js'
+import { fetchSkill } from './skills.js'
 
 const app = express()
 const PORT = Number(process.env.PORT || process.env.INKWELL_PORT || 8788)
@@ -42,6 +43,7 @@ app.put('/api/project', async (req, res) => {
     settings: { ...current.settings, ...(patch.settings ?? {}) },
     atlas: { ...current.atlas, ...(patch.atlas ?? {}) },
     memory: patch.memory ?? current.memory,
+    skills: patch.skills ?? current.skills,
   })
   res.json(next)
 })
@@ -106,6 +108,17 @@ app.get('/api/search', async (req, res) => {
     res.json({ hits: await searchAll(String(req.query.q ?? '')) })
   } catch (err) {
     res.status(500).json({ error: (err as Error).message })
+  }
+})
+
+/* ---------------- 技能 ---------------- */
+app.post('/api/skills/import', async (req, res) => {
+  try {
+    const url = String(req.body?.url ?? '')
+    const skill = await fetchSkill(url)
+    res.json(skill)
+  } catch (err) {
+    res.status(400).json({ error: (err as Error).message })
   }
 })
 

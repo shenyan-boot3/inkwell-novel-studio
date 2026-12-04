@@ -36,6 +36,19 @@ export interface ChapterMeta {
   updatedAt: number
 }
 
+export type SkillSource = 'manual' | 'distilled' | 'github'
+
+export interface Skill {
+  id: string
+  name: string
+  description: string
+  content: string
+  source: SkillSource
+  url?: string
+  enabled: boolean
+  createdAt: number
+}
+
 export interface WritingSettings {
   fontFamily: 'sans' | 'serif' | 'kai'
   fontSize: number
@@ -54,6 +67,7 @@ export interface ProjectMeta {
   memory: MemoryEntry[]
   atlas: { places: AtlasPlace[]; characters: AtlasCharacter[] }
   chapters: ChapterMeta[]
+  skills: Skill[]
   settings: WritingSettings
   updatedAt: number
 }

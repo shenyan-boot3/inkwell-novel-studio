@@ -1,21 +1,20 @@
 import { useMemo, useState } from 'react'
 import {
+  ArrowDown,
+  ArrowUp,
+  BarChart3,
   ChevronDown,
   ChevronUp,
-  Plus,
-  Search,
-  Sparkles,
-  Trash2,
   Pin,
   PinOff,
+  Plus,
+  Search,
+  Trash2,
   Wand2,
-  ListTree,
-  BarChart3,
-  ArrowUp,
-  ArrowDown,
 } from 'lucide-react'
-import { useStore, chapterIndexOf } from '../lib/store'
+import { chapterIndexOf, useStore } from '../lib/store'
 import { countWords, KIND_COLOR, type MemoryEntry } from '../lib/types'
+import { Panel } from './Panel'
 import { Badge } from './ui'
 
 export function LeftRail({
@@ -33,6 +32,8 @@ export function LeftRail({
 }) {
   const meta = useStore((s) => s.meta)
   const currentId = useStore((s) => s.currentId)
+  const ui = useStore((s) => s.ui)
+  const togglePanel = useStore((s) => s.togglePanel)
   const patchMetaSoon = useStore((s) => s.patchMetaSoon)
   const setMemory = useStore((s) => s.setMemory)
   const selectChapter = useStore((s) => s.selectChapter)
@@ -40,6 +41,7 @@ export function LeftRail({
   const removeChapter = useStore((s) => s.removeChapter)
   const moveAny = useStore((s) => s.moveAny)
   const gotoChapter = useStore((s) => s.gotoChapter)
+
   const [query, setQuery] = useState('')
   const [editPremise, setEditPremise] = useState(false)
   const [premiseDraft, setPremiseDraft] = useState('')
@@ -53,6 +55,7 @@ export function LeftRail({
   }, [memory, query])
 
   const idx = chapterIndexOf(meta, currentId)
+  const collapsed = (key: string) => ui.collapsed?.[key] ?? false
 
   const togglePin = (entry: MemoryEntry) => {
     setMemory(memory.map((m) => (m.id === entry.id ? { ...m, pinned: !m.pinned } : m)))
@@ -64,22 +67,24 @@ export function LeftRail({
   return (
     <aside className="flex h-full w-[318px] shrink-0 flex-col gap-2.5 border-r border-line bg-paper/60 p-2.5">
       {/* ---------- 下章要领 ---------- */}
-      <section className="card flex h-[186px] shrink-0 flex-col">
-        <div className="card-head">
-          <ListTree size={13} className="text-accent" />
-          <span className="cap">下章要领</span>
-          <span className="ml-auto flex items-center gap-1">
-            <button
-              className="btn btn-ghost h-6 px-1.5 text-[11px]"
-              onClick={onSuggestOutline}
-              disabled={outlineBusy}
-              title="让 AI 根据记忆大纲和上文补全要领"
-            >
-              <Wand2 size={11} className={outlineBusy ? 'animate-pulse-soft' : ''} />
-              {outlineBusy ? '思考中' : 'AI 补全'}
-            </button>
-          </span>
-        </div>
+      <Panel
+        id="outline"
+        label="下章要领"
+        collapsed={collapsed('outline')}
+        onToggle={() => togglePanel('outline')}
+        flex="1 1 160px"
+        actions={
+          <button
+            className="btn btn-ghost h-6 px-1.5 text-[11px]"
+            onClick={onSuggestOutline}
+            disabled={outlineBusy}
+            title="让 AI 根据记忆大纲和上文补全要领"
+          >
+            <Wand2 size={11} className={outlineBusy ? 'animate-pulse-soft' : ''} />
+            {outlineBusy ? '思考中' : 'AI 补全'}
+          </button>
+        }
+      >
         <textarea
           value={meta?.nextOutline ?? ''}
           onChange={(e) => patchMetaSoon({ nextOutline: e.target.value })}
@@ -90,19 +95,22 @@ export function LeftRail({
           <span className="text-[10.5px] text-muted">续写时会作为最高优先级指令</span>
           <span className="readout text-[10.5px] text-muted">{countWords(meta?.nextOutline ?? '')} 字</span>
         </div>
-      </section>
+      </Panel>
 
       {/* ---------- 记忆大纲 ---------- */}
-      <section className="card flex min-h-0 flex-1 flex-col">
-        <div className="card-head">
-          <Sparkles size={13} className="text-jade" />
-          <span className="cap">记忆大纲</span>
-          <Badge>{memory.length}</Badge>
-          <button className="btn-icon ml-auto" onClick={onNewMemory} title="手动新增一条记忆">
+      <Panel
+        id="memory"
+        label="记忆大纲"
+        badge={<Badge>{memory.length}</Badge>}
+        collapsed={collapsed('memory')}
+        onToggle={() => togglePanel('memory')}
+        flex="3 1 0%"
+        actions={
+          <button className="btn-icon" onClick={onNewMemory} title="手动新增一条记忆">
             <Plus size={14} />
           </button>
-        </div>
-
+        }
+      >
         <div className="border-b border-line px-2.5 py-1.5">
           {editPremise ? (
             <textarea
@@ -191,24 +199,30 @@ export function LeftRail({
             </div>
           ))}
         </div>
-      </section>
+      </Panel>
 
       {/* ---------- 章节 ---------- */}
-      <section className="card flex max-h-[40%] min-h-[132px] shrink-0 flex-col">
-        <div className="card-head">
-          <span className="cap">章节</span>
-          <Badge>{meta?.chapters.length ?? 0}</Badge>
-          <span className="ml-auto text-[10.5px] text-muted">
-            {idx >= 0 ? `${idx + 1} / ${meta?.chapters.length ?? 0}` : '—'}
-          </span>
-          <button className="btn-icon" onClick={onStats} title="写作统计">
-            <BarChart3 size={13} />
-          </button>
-          <button className="btn-icon" onClick={() => addChapter()} title="新建章节">
-            <Plus size={14} />
-          </button>
-        </div>
-
+      <Panel
+        id="chapters"
+        label="章节"
+        badge={<Badge>{meta?.chapters.length ?? 0}</Badge>}
+        collapsed={collapsed('chapters')}
+        onToggle={() => togglePanel('chapters')}
+        flex="1 1 200px"
+        actions={
+          <>
+            <span className="mr-1 text-[10.5px] text-muted">
+              {idx >= 0 ? `${idx + 1} / ${meta?.chapters.length ?? 0}` : '—'}
+            </span>
+            <button className="btn-icon" onClick={onStats} title="写作统计">
+              <BarChart3 size={13} />
+            </button>
+            <button className="btn-icon" onClick={() => addChapter()} title="新建章节">
+              <Plus size={14} />
+            </button>
+          </>
+        }
+      >
         <div className="scroll-thin flex-1 overflow-y-auto p-1.5">
           {(meta?.chapters ?? []).map((c, i) => {
             const active = c.id === currentId
@@ -276,7 +290,7 @@ export function LeftRail({
             下一章 <ChevronDown size={12} />
           </button>
         </div>
-      </section>
+      </Panel>
     </aside>
   )
 }

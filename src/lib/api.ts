@@ -75,6 +75,12 @@ export const api = {
     request<{ hits: { chapterId: string; title: string; index: number; snippet: string }[] }>(
       `/api/search?q=${encodeURIComponent(q)}`,
     ),
+
+  importSkill: (url: string) =>
+    request<{ name: string; description: string; content: string; url: string }>('/api/skills/import', {
+      method: 'POST',
+      body: JSON.stringify({ url }),
+    }),
 }
 
 export interface ChatMessage {

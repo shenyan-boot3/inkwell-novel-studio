@@ -1,9 +1,21 @@
 import type { ChatMessage } from './api'
-import { splitParagraphs, type MemoryEntry, type ProjectMeta } from './types'
+import { splitParagraphs, type MemoryEntry, type ProjectMeta, type Skill } from './types'
 
 const clip = (text: string, max: number) => {
   const t = (text || '').trim()
   return t.length > max ? `…${t.slice(-max)}` : t
+}
+
+/** 启用的技能：拼进系统提示，作为写作风格约束 */
+function skillsBlock(skills: Skill[] | undefined): string {
+  const active = (skills ?? []).filter((s) => s.enabled && (s.content || s.description)).slice(0, 5)
+  if (!active.length) return ''
+  return active
+    .map((s) => {
+      const body = clip(s.content, 700)
+      return `〔${s.name}〕${s.description ? ` ${s.description}` : ''}\n${body}`
+    })
+    .join('\n\n')
 }
 
 function memoryBlock(memory: MemoryEntry[]): string {
@@ -76,6 +88,7 @@ ${memoryBlock(meta.memory)}
 
 【人物与地点】
 ${atlasBlock(meta)}
+${skillsBlock(meta.skills) ? `\n【写作技能 · 按这些规则写】\n${skillsBlock(meta.skills)}` : ''}
 ${ctx.styleHint ? `\n【文风要求】${ctx.styleHint}` : ''}`
 
   const parts: string[] = []
@@ -270,6 +283,51 @@ ${clip(text, 9000)}`
   return [
     { role: 'system', content: system },
     { role: 'user', content: user },
+  ]
+}
+
+/** 贴一段文字 → 蒸馏成可复用的写作 Skill */
+export function buildDistillMessages(sample: string, meta: ProjectMeta): ChatMessage[] {
+  const system = `你是写作风格分析师。作者贴了一段文字，可能是一篇自己的稿子，也可能只是「我想要什么效果」的描述。
+
+你要把它蒸馏成一个可复用的「写作 Skill」——以后续写时按这套规则落笔。
+
+要求：
+- name：不超过 8 个字，像个技法名，例如「冷叙事·克制白描」
+- description：一句话说清这个 skill 管什么、什么时候用，30 字以内
+- content：6–10 条可执行规则，每条一行，以「- 」开头。写具体的动作，不写形容词堆砌：
+  · 句子长度怎么走、段落怎么切
+  · 用哪些词、避开哪些词
+  · 视角与心理描写放在哪、放多少
+  · 对话怎么处理（引号、停顿、动作）
+  · 环境与细节怎么给
+  · 结尾怎么收
+- 规则要能直接指导写作，不要出现「要生动」「要有感染力」这种空话。
+
+只输出 JSON，不要解释，不要代码块围栏：
+{"name":"技法名","description":"一句话","content":"- 规则一\\n- 规则二\\n- …"}`
+
+  const user = `【作品】${meta.title}${meta.premise ? `\n【主旨】${meta.premise}` : ''}
+
+【作者贴的内容】
+${clip(sample, 12000)}`
+
+  return [
+    { role: 'system', content: system },
+    { role: 'user', content: user },
+  ]
+}
+
+/** 给导入的 skill 生成一句话说明（内容里没写 description 时用） */
+export function buildSkillSummaryMessages(name: string, content: string): ChatMessage[] {
+  const system = `你在整理一份写作 Skill 的说明书。读内容，用一句话说清它管什么、什么时候该用它。
+
+只输出 JSON，不要解释，不要代码块围栏：
+{"description":"30字以内的一句话","triggers":["触发词1","触发词2","触发词3"]}`
+
+  return [
+    { role: 'system', content: system },
+    { role: 'user', content: `【Skill 名】${name}\n\n【内容】\n${clip(content, 6000)}` },
   ]
 }
 

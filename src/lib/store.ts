@@ -9,6 +9,7 @@ import {
   type MemoryEntry,
   type ModelConfig,
   type ProjectMeta,
+  type Skill,
 } from './types'
 
 export type ToastKind = 'ok' | 'err' | 'info'
@@ -24,6 +25,19 @@ export interface UiPrefs {
   fontSize: number
   lineHeight: number
   indent: boolean
+  /** 每块面板的折叠状态：第一次用只露出重要的几块 */
+  collapsed: Record<string, boolean>
+  /** 右栏下方：对话 / 贴 */
+  rightTab: 'chat' | 'paste'
+}
+
+export const DEFAULT_COLLAPSED: Record<string, boolean> = {
+  outline: false,
+  memory: false,
+  chapters: false,
+  atlas: false,
+  chat: false,
+  skills: true,
 }
 
 /** 排版与主题是个人偏好，存在本机浏览器里：换项目、换设备都不会被别人的设置覆盖 */
@@ -33,6 +47,8 @@ export const DEFAULT_UI: UiPrefs = {
   fontSize: 19,
   lineHeight: 2,
   indent: true,
+  collapsed: DEFAULT_COLLAPSED,
+  rightTab: 'chat',
 }
 
 interface Store {
@@ -53,6 +69,12 @@ interface Store {
 
   ui: UiPrefs
   setUi: (patch: Partial<UiPrefs>) => void
+  togglePanel: (key: string) => void
+  isCollapsed: (key: string) => boolean
+
+  addSkill: (skill: Skill) => void
+  updateSkill: (id: string, patch: Partial<Skill>) => void
+  removeSkill: (id: string) => void
 
   toast: Toast | null
   notify: (text: string, kind?: ToastKind) => void
@@ -105,6 +127,27 @@ export const useStore = create<Store>()(
 
       ui: DEFAULT_UI,
       setUi: (patch) => set((s) => ({ ui: { ...s.ui, ...patch } })),
+      togglePanel: (key) =>
+        set((s) => ({
+          ui: { ...s.ui, collapsed: { ...DEFAULT_COLLAPSED, ...s.ui.collapsed, [key]: !s.ui.collapsed?.[key] } },
+        })),
+      isCollapsed: (key) => get().ui.collapsed?.[key] ?? DEFAULT_COLLAPSED[key] ?? false,
+
+      addSkill: (skill) => {
+        const meta = get().meta
+        if (!meta) return
+        get().patchMeta({ skills: [...(meta.skills ?? []), skill] })
+      },
+      updateSkill: (id, patch) => {
+        const meta = get().meta
+        if (!meta) return
+        get().patchMeta({ skills: (meta.skills ?? []).map((s) => (s.id === id ? { ...s, ...patch } : s)) })
+      },
+      removeSkill: (id) => {
+        const meta = get().meta
+        if (!meta) return
+        get().patchMeta({ skills: (meta.skills ?? []).filter((s) => s.id !== id) })
+      },
 
       toast: null,
       notify: (text, kind = 'info') => {
@@ -313,6 +356,19 @@ export const useStore = create<Store>()(
     {
       name: 'inkwell-settings',
       partialize: (s) => ({ model: s.model, ui: s.ui }),
+      merge: (persisted: any, current) => {
+        const p = persisted ?? {}
+        return {
+          ...current,
+          ...p,
+          model: { ...current.model, ...(p.model ?? {}) },
+          ui: {
+            ...DEFAULT_UI,
+            ...(p.ui ?? {}),
+            collapsed: { ...DEFAULT_COLLAPSED, ...(p.ui?.collapsed ?? {}) },
+          },
+        }
+      },
     },
   ),
 )

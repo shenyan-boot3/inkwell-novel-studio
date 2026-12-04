@@ -28,6 +28,19 @@ export interface AtlasCharacter {
   color: string
 }
 
+export type SkillSource = 'manual' | 'distilled' | 'github'
+
+export interface Skill {
+  id: string
+  name: string
+  description: string
+  content: string
+  source: SkillSource
+  url?: string
+  enabled: boolean
+  createdAt: number
+}
+
 export interface ChapterMeta {
   id: string
   title: string
@@ -59,6 +72,7 @@ export interface ProjectMeta {
     characters: AtlasCharacter[]
   }
   chapters: ChapterMeta[]
+  skills: Skill[]
   settings: WritingSettings
   updatedAt: number
 }
@@ -71,6 +85,7 @@ export const DEFAULT_META: ProjectMeta = {
   memory: [],
   atlas: { places: [], characters: [] },
   chapters: [],
+  skills: [],
   settings: {
     fontFamily: 'sans',
     fontSize: 19,

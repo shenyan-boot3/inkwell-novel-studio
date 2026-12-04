@@ -30,6 +30,7 @@ export async function readMeta(): Promise<ProjectMeta> {
       memory: parsed.memory ?? [],
       atlas: { places: parsed.atlas?.places ?? [], characters: parsed.atlas?.characters ?? [] },
       chapters: parsed.chapters ?? [],
+      skills: parsed.skills ?? [],
       settings: { ...DEFAULT_META.settings, ...(parsed.settings ?? {}) },
     }
   } catch {

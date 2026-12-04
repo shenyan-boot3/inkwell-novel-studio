@@ -58,6 +58,27 @@ const CHECK = {
   ],
 }
 
+const DISTILL = {
+  name: '冷叙事·克制白描',
+  description: '短句为主，只给动作与声音，不写心理活动',
+  content:
+    '- 句子短，多用句号收，少用逗号串长句\n- 不写「他想」「他觉得」，情绪靠动作带出\n- 环境只给声音、温度、光线，不写比喻堆叠\n- 对话独立成段，前后各一句动作，不多写\n- 每段不超过三句，段落之间留白\n- 结尾停在一个具体的动作上，不做总结',
+}
+
+const SKILL_MD = `---
+name: 海明威式短句
+description: 用最少的形容词写最重的事，句子短，留白多
+---
+
+# 海明威式短句
+
+- 主句尽量不超过十五个字
+- 形容词能删就删，动词要准
+- 用「和」连接，少用「因为所以」
+- 情绪不直说，让读者从动作里读
+- 一个场景只写一件事
+`
+
 function sse(res, text) {
   res.writeHead(200, {
     'Content-Type': 'text/event-stream; charset=utf-8',
@@ -78,6 +99,11 @@ function sse(res, text) {
 }
 
 const server = http.createServer((req, res) => {
+  if (req.method === 'GET' && req.url.startsWith('/skill.md')) {
+    res.writeHead(200, { 'Content-Type': 'text/markdown; charset=utf-8' })
+    res.end(SKILL_MD)
+    return
+  }
   if (req.method === 'GET' && req.url.endsWith('/models')) {
     res.writeHead(200, { 'Content-Type': 'application/json' })
     res.end(JSON.stringify({ data: [{ id: 'mock-writer' }, { id: 'mock-fast' }] }))
@@ -101,6 +127,8 @@ const server = http.createServer((req, res) => {
     else if (sys.includes('连续性审校')) payload = CHECK
     else if (sys.includes('责任编辑')) payload = EXTRACT
     else if (sys.includes('用词顾问')) payload = LEXICON
+    else if (sys.includes('写作风格分析师')) payload = DISTILL
+    else if (sys.includes('说明书')) payload = { description: '用最少的形容词写最重的事，句子短，留白多' }
     else payload = { text: '· 一句话：沈砚一行在白螺礁过夜。\n· 饭桌上的试探。\n· 钟停在同一个时刻。' }
     res.writeHead(200, { 'Content-Type': 'application/json' })
     res.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify(payload) } }], usage: {} }))
