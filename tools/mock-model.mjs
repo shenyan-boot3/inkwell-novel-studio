@@ -33,6 +33,31 @@ const LEXICON = {
   ],
 }
 
+const CHECK = {
+  score: 78,
+  summary: '整体连贯，但有两处细节与档案对不上：海水温度与岛上时间规则的写法。',
+  issues: [
+    {
+      level: '严重',
+      where: '「水是温的，比空气暖」',
+      problem: '记忆大纲里白螺礁的设定是「雾里始终有烧纸味、时间错乱」，没提海水温度；但第二章写的是「这个季节的海水不该这么暖」，两处描述同一现象却给了不同解释。',
+      fix: '把第二章的「不该这么暖」改成呼应这里的白灰：「不该这么暖，也不该有灰」——同一处伏笔，两种写法要合并。',
+    },
+    {
+      level: '提醒',
+      where: '「走了大约两个钟头」',
+      problem: '进岛时罗盘会打转，时间感知本身不可靠，但叙述仍给了精确时长。',
+      fix: '改成「雾里没有钟点，他只知道手边的水壶空了一次」，保留不可靠感。',
+    },
+    {
+      level: '建议',
+      where: '吴老大点烟那一段',
+      problem: '此处没有交代他为什么突然走到船尾，动机略空。',
+      fix: '补半句他看水的动作，让「回避问题」这个动作有落点。',
+    },
+  ],
+}
+
 function sse(res, text) {
   res.writeHead(200, {
     'Content-Type': 'text/event-stream; charset=utf-8',
@@ -73,6 +98,7 @@ const server = http.createServer((req, res) => {
     }
     let payload = { text: '好的。' }
     if (sys.includes('设定档案管理员')) payload = MERGE
+    else if (sys.includes('连续性审校')) payload = CHECK
     else if (sys.includes('责任编辑')) payload = EXTRACT
     else if (sys.includes('用词顾问')) payload = LEXICON
     else payload = { text: '· 一句话：沈砚一行在白螺礁过夜。\n· 饭桌上的试探。\n· 钟停在同一个时刻。' }

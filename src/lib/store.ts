@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { api } from './api'
+import { recordDaily } from './stats'
 import {
   countWords,
   DEFAULT_MODEL,
@@ -51,6 +52,7 @@ interface Store {
   addChapter: (title?: string) => Promise<void>
   removeChapter: (id: string) => Promise<void>
   shiftChapter: (dir: 'up' | 'down') => Promise<void>
+  moveAny: (id: string, dir: 'up' | 'down') => Promise<void>
   gotoChapter: (delta: 1 | -1) => Promise<void>
 
   setMemory: (list: MemoryEntry[]) => void
@@ -155,11 +157,13 @@ export const useStore = create<Store>()(
             .then((row) => {
               const m = get().meta
               if (!m) return
+              const chapters = m.chapters.map((c) => (c.id === row.id ? row : c))
               set({
                 dirty: false,
                 savedAt: Date.now(),
-                meta: { ...m, chapters: m.chapters.map((c) => (c.id === row.id ? row : c)) },
+                meta: { ...m, chapters },
               })
+              recordDaily(chapters.reduce((n, c) => n + (c.words || 0), 0))
             })
             .catch((err) => get().notify(`草稿保存失败：${(err as Error).message}`, 'err'))
         }, meta.settings.autoSaveMs)
@@ -201,16 +205,13 @@ export const useStore = create<Store>()(
           set({ dirty: false, savedAt: Date.now() })
           const m = get().meta
           if (m) {
-            set({
-              meta: {
-                ...m,
-                chapters: m.chapters.map((c) =>
-                  c.id === currentId
-                    ? { ...c, title: chapterTitle, words: countWords(content), updatedAt: Date.now() }
-                    : c,
-                ),
-              },
-            })
+            const chapters = m.chapters.map((c) =>
+              c.id === currentId
+                ? { ...c, title: chapterTitle, words: countWords(content), updatedAt: Date.now() }
+                : c,
+            )
+            set({ meta: { ...m, chapters } })
+            recordDaily(chapters.reduce((n, c) => n + (c.words || 0), 0))
           }
           get().notify(`已写入 ${result.dir}\\${result.file}`, 'ok')
         } catch (err) {
@@ -253,6 +254,13 @@ export const useStore = create<Store>()(
         const { currentId, meta } = get()
         if (!currentId || !meta) return
         const { chapters } = await api.moveChapter(currentId, dir)
+        set({ meta: { ...meta, chapters } })
+      },
+
+      moveAny: async (id, dir) => {
+        const meta = get().meta
+        if (!meta) return
+        const { chapters } = await api.moveChapter(id, dir)
         set({ meta: { ...meta, chapters } })
       },
 

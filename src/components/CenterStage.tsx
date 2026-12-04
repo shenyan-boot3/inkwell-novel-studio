@@ -8,6 +8,7 @@ import {
   Type,
   Eraser,
   ChevronDown,
+  ShieldCheck,
 } from 'lucide-react'
 import { api, chatOnce, chatStream } from '../lib/api'
 import { buildPolishMessages, buildWriteMessages } from '../lib/prompts'
@@ -19,9 +20,11 @@ const TARGETS = [600, 1000, 1600, 2400]
 
 export function CenterStage({
   onExtract,
+  onCheck,
   editorRef,
 }: {
   onExtract: () => void
+  onCheck: () => void
   editorRef: React.RefObject<ProseEditorHandle | null>
 }) {
   const meta = useStore((s) => s.meta)
@@ -196,6 +199,10 @@ export function CenterStage({
             润色选中
           </button>
         )}
+
+        <button className="btn btn-line h-7 text-[11.5px]" onClick={onCheck} title="核对人物、地点、时间与设定是否矛盾">
+          <ShieldCheck size={12} /> 体检
+        </button>
 
         {busy ? (
           <button className="btn btn-line h-7 border-accent/40 text-[11.5px] text-accent" onClick={stop}>

@@ -10,6 +10,7 @@ dist-ssr/
 # 运行时数据（你的稿子，不进仓库）
 data/
 正文/
+导出/
 .env
 .env.*
 !.env.example

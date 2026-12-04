@@ -215,8 +215,7 @@ ${clip(tail, 1800)}`
   ]
 }
 
-/** 润色选中的片段 */
-export function buildPolishMessages(selection: string, styleHint: string): ChatMessage[] {
+/** 润色选中的片段 */export function buildPolishMessages(selection: string, styleHint: string): ChatMessage[] {
   const system = `你是中文小说润色师。在不改变情节、人物、信息量的前提下，把给定段落改得更耐读：
 - 去掉套话与堆砌，句子长短错落
 - 保留原有的叙述视角与语气
@@ -225,6 +224,52 @@ export function buildPolishMessages(selection: string, styleHint: string): ChatM
   return [
     { role: 'system', content: system },
     { role: 'user', content: selection },
+  ]
+}
+
+/** 衔接检查：这一章有没有跟设定打架 */
+export function buildContinuityMessages(
+  meta: ProjectMeta,
+  chapterTitle: string,
+  text: string,
+  prevText: string,
+): ChatMessage[] {
+  const system = `你是长篇小说的连续性审校编辑。逐段核对正文与设定档案，找出真正的矛盾。
+
+检查这几类问题：
+1. 人物：姓名、身份、外貌、性格、说话方式与档案或前文不符；此人此刻不该知道的事他却知道。
+2. 地点：方位、距离、空间结构前后不一。
+3. 时间：顺序错乱、日夜季节跳变、时长对不上。
+4. 物品：已丢失/损毁的东西又出现；物品归属错。
+5. 设定：违反世界观规则（规则写在记忆大纲的「设定」里）。
+6. 逻辑：因果断裂、人物动机不成立。
+
+要求：
+- 只报真问题，宁少勿多；没把握的不要报。
+- 每条指出具体位置（引原文短语），说清矛盾点，给一句可执行的改法。
+- 不要评价文笔，不要提写作建议以外的东西。
+
+只输出 JSON，不要解释，不要代码块围栏：
+{"score":85,"summary":"一句话总评","issues":[{"level":"严重|提醒|建议","where":"引原文的短语或段落位置","problem":"矛盾点","fix":"怎么改"}]}
+
+没有问题时返回 {"score":100,"summary":"…","issues":[]}。score 是 0–100 的连贯度评分。`
+
+  const user = `【作品】${meta.title}
+【记忆大纲】
+${memoryBlock(meta.memory)}
+
+【人物与地点】
+${atlasBlock(meta)}
+
+【上一章结尾】
+${clip(prevText, 1200) || '（无）'}
+
+【本章《${chapterTitle}》正文】
+${clip(text, 9000)}`
+
+  return [
+    { role: 'system', content: system },
+    { role: 'user', content: user },
   ]
 }
 

@@ -18,6 +18,7 @@ import {
 import { registerAiRoutes } from './ai.js'
 import { systemStats } from './system.js'
 import { seedDemo } from './demo.js'
+import { buildDocx, buildEpub, searchAll } from './export.js'
 
 const app = express()
 const PORT = Number(process.env.PORT || process.env.INKWELL_PORT || 8788)
@@ -81,6 +82,31 @@ app.post('/api/export-all', async (req, res) => {
   const meta = await readMeta()
   const results = await exportAll(req.body?.textDir || meta.settings.textDir)
   res.json({ results, count: results.length })
+})
+
+/* ---------------- 导出与检索 ---------------- */
+app.post('/api/export/docx', async (req, res) => {
+  try {
+    res.json(await buildDocx(req.body?.onlyId))
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message })
+  }
+})
+
+app.post('/api/export/epub', async (_req, res) => {
+  try {
+    res.json(await buildEpub())
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message })
+  }
+})
+
+app.get('/api/search', async (req, res) => {
+  try {
+    res.json({ hits: await searchAll(String(req.query.q ?? '')) })
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message })
+  }
 })
 
 /* ---------------- 系统 ---------------- */

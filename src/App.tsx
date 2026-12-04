@@ -6,6 +6,7 @@ import { useStore } from './lib/store'
 import type { AtlasCharacter, AtlasPlace, MemoryEntry } from './lib/types'
 import { AtlasModal, type AtlasDraft } from './components/AtlasModal'
 import { CenterStage } from './components/CenterStage'
+import { ContinuityModal, SearchModal, StatsModal } from './components/InsightModals'
 import { LeftRail } from './components/LeftRail'
 import { MemoryEditModal, MemoryIngestModal } from './components/MemoryModals'
 import { RightRail } from './components/RightRail'
@@ -32,6 +33,9 @@ export default function App() {
 
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [ingestOpen, setIngestOpen] = useState(false)
+  const [checkOpen, setCheckOpen] = useState(false)
+  const [statsOpen, setStatsOpen] = useState(false)
+  const [searchOpen, setSearchOpen] = useState(false)
   const [rightOpen, setRightOpen] = useState(true)
   const [memoryEdit, setMemoryEdit] = useState<MemoryEntry | null>(null)
   const [atlasDraft, setAtlasDraft] = useState<AtlasDraft | null>(null)
@@ -54,6 +58,18 @@ export default function App() {
     if (!ready || !meta || fatal) return
     if (meta.chapters.length === 0) void addChapter('第一章 未命名')
   }, [ready, meta, fatal, addChapter])
+
+  // 快捷键：Ctrl/⌘ + Shift + F 全文检索
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'f') {
+        e.preventDefault()
+        setSearchOpen(true)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
 
   const suggestOutline = async () => {
     if (!meta) return
@@ -140,6 +156,7 @@ export default function App() {
     <div className="flex h-screen flex-col">
       <TopBar
         onOpenSettings={() => setSettingsOpen(true)}
+        onSearch={() => setSearchOpen(true)}
         rightOpen={rightOpen}
         onToggleRight={() => setRightOpen((v) => !v)}
       />
@@ -151,10 +168,11 @@ export default function App() {
             setMemoryEdit({ id: uid(), kind: '人物', title: '', text: '', tags: [] })
           }
           onSuggestOutline={suggestOutline}
+          onStats={() => setStatsOpen(true)}
           outlineBusy={outlineBusy}
         />
 
-        <CenterStage editorRef={editorRef} onExtract={() => setIngestOpen(true)} />
+        <CenterStage editorRef={editorRef} onExtract={() => setIngestOpen(true)} onCheck={() => setCheckOpen(true)} />
 
         {rightOpen && (
           <RightRail
@@ -183,6 +201,13 @@ export default function App() {
       <MemoryIngestModal open={ingestOpen} onClose={() => setIngestOpen(false)} />
       <MemoryEditModal entry={memoryEdit} onClose={() => setMemoryEdit(null)} onSave={saveMemory} />
       <AtlasModal draft={atlasDraft} onClose={() => setAtlasDraft(null)} onSave={saveAtlas} />
+      <ContinuityModal open={checkOpen} onClose={() => setCheckOpen(false)} />
+      <StatsModal open={statsOpen} onClose={() => setStatsOpen(false)} />
+      <SearchModal
+        open={searchOpen}
+        onClose={() => setSearchOpen(false)}
+        onJump={(id) => void useStore.getState().selectChapter(id)}
+      />
 
       {toast && (
         <div className="pointer-events-none fixed bottom-5 left-1/2 z-[60] -translate-x-1/2">

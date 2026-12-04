@@ -10,6 +10,9 @@ import {
   PinOff,
   Wand2,
   ListTree,
+  BarChart3,
+  ArrowUp,
+  ArrowDown,
 } from 'lucide-react'
 import { useStore, chapterIndexOf } from '../lib/store'
 import { countWords, KIND_COLOR, type MemoryEntry } from '../lib/types'
@@ -19,11 +22,13 @@ export function LeftRail({
   onEditMemory,
   onNewMemory,
   onSuggestOutline,
+  onStats,
   outlineBusy,
 }: {
   onEditMemory: (entry: MemoryEntry) => void
   onNewMemory: () => void
   onSuggestOutline: () => void
+  onStats: () => void
   outlineBusy: boolean
 }) {
   const meta = useStore((s) => s.meta)
@@ -33,6 +38,7 @@ export function LeftRail({
   const selectChapter = useStore((s) => s.selectChapter)
   const addChapter = useStore((s) => s.addChapter)
   const removeChapter = useStore((s) => s.removeChapter)
+  const moveAny = useStore((s) => s.moveAny)
   const gotoChapter = useStore((s) => s.gotoChapter)
   const [query, setQuery] = useState('')
   const [editPremise, setEditPremise] = useState(false)
@@ -195,6 +201,9 @@ export function LeftRail({
           <span className="ml-auto text-[10.5px] text-muted">
             {idx >= 0 ? `${idx + 1} / ${meta?.chapters.length ?? 0}` : '—'}
           </span>
+          <button className="btn-icon" onClick={onStats} title="写作统计">
+            <BarChart3 size={13} />
+          </button>
           <button className="btn-icon" onClick={() => addChapter()} title="新建章节">
             <Plus size={14} />
           </button>
@@ -222,16 +231,38 @@ export function LeftRail({
                   {c.title || '未命名'}
                 </span>
                 <span className="ml-auto shrink-0 text-[9.5px] text-muted group-hover:hidden">{c.words || 0}字</span>
-                <button
-                  className="btn-icon hidden h-5 w-5 group-hover:flex hover:text-accent"
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    removeChapter(c.id)
-                  }}
-                  title="删除本章"
-                >
-                  <Trash2 size={10} />
-                </button>
+                <span className="ml-auto hidden shrink-0 items-center gap-0.5 group-hover:flex">
+                  <button
+                    className="btn-icon h-5 w-5"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      moveAny(c.id, 'up')
+                    }}
+                    title="上移一章"
+                  >
+                    <ArrowUp size={9} />
+                  </button>
+                  <button
+                    className="btn-icon h-5 w-5"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      moveAny(c.id, 'down')
+                    }}
+                    title="下移一章"
+                  >
+                    <ArrowDown size={9} />
+                  </button>
+                  <button
+                    className="btn-icon h-5 w-5 hover:text-accent"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      removeChapter(c.id)
+                    }}
+                    title="删除本章"
+                  >
+                    <Trash2 size={9} />
+                  </button>
+                </span>
               </div>
             )
           })}

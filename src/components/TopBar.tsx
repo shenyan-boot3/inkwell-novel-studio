@@ -1,5 +1,18 @@
 import { useEffect, useRef, useState } from 'react'
-import { Moon, Settings, Sun, Download, PanelRightClose, PanelRightOpen, Feather } from 'lucide-react'
+import {
+  Moon,
+  Settings,
+  Sun,
+  Download,
+  PanelRightClose,
+  PanelRightOpen,
+  Feather,
+  Search,
+  FileText,
+  BookOpen,
+  FolderDown,
+  Loader2,
+} from 'lucide-react'
 import { api } from '../lib/api'
 import { useStore } from '../lib/store'
 import { Meter } from './ui'
@@ -14,10 +27,12 @@ const gb = (n: number) => `${(n / 1024 ** 3).toFixed(1)}G`
 
 export function TopBar({
   onOpenSettings,
+  onSearch,
   rightOpen,
   onToggleRight,
 }: {
   onOpenSettings: () => void
+  onSearch: () => void
   rightOpen: boolean
   onToggleRight: () => void
 }) {
@@ -28,6 +43,7 @@ export function TopBar({
   const [stats, setStats] = useState<SysStats | null>(null)
   const [hist, setHist] = useState<{ cpu: number[]; gpu: number[]; mem: number[] }>({ cpu: [], gpu: [], mem: [] })
   const [exporting, setExporting] = useState(false)
+  const [menu, setMenu] = useState(false)
   const timer = useRef<ReturnType<typeof setInterval> | null>(null)
 
   useEffect(() => {
@@ -70,13 +86,40 @@ export function TopBar({
       notify((err as Error).message, 'err')
     } finally {
       setExporting(false)
+      setMenu(false)
+    }
+  }
+
+  const exportDocx = async () => {
+    setExporting(true)
+    try {
+      const res = await api.exportDocx()
+      notify(`DOCX 已生成：导出\\${res.file}（${res.chapters} 章 / ${res.words} 字）`, 'ok')
+    } catch (err) {
+      notify((err as Error).message, 'err')
+    } finally {
+      setExporting(false)
+      setMenu(false)
+    }
+  }
+
+  const exportEpub = async () => {
+    setExporting(true)
+    try {
+      const res = await api.exportEpub()
+      notify(`EPUB 已生成：导出\\${res.file}（${res.chapters} 章 / ${res.words} 字）`, 'ok')
+    } catch (err) {
+      notify((err as Error).message, 'err')
+    } finally {
+      setExporting(false)
+      setMenu(false)
     }
   }
 
   const gpuValue = stats?.gpu.available ? `${Math.round(stats.gpu.util ?? 0)}%` : '—'
 
   return (
-    <header className="flex h-[54px] shrink-0 items-center gap-3 border-b border-line bg-surface/85 px-3 backdrop-blur-md">
+    <header className="relative z-30 flex h-[54px] shrink-0 items-center gap-3 border-b border-line bg-surface/85 px-3 backdrop-blur-md">
       {/* 品牌 */}
       <div className="flex items-center gap-2.5 pl-1 pr-1">
         <div className="relative flex h-8 w-8 items-center justify-center rounded-[9px] bg-accent shadow-sm">
@@ -153,15 +196,47 @@ export function TopBar({
       </div>
 
       <div className="flex items-center gap-0.5">
+        <button className="btn-icon" onClick={onSearch} title="全文检索（Ctrl + Shift + F）">
+          <Search size={15} />
+        </button>
         <button className="btn-icon" onClick={toggleTheme} title="切换明暗">
           {theme === 'light' ? <Moon size={15} /> : <Sun size={15} />}
         </button>
         <button className="btn-icon" onClick={onToggleRight} title={rightOpen ? '收起右栏' : '展开右栏'}>
           {rightOpen ? <PanelRightClose size={15} /> : <PanelRightOpen size={15} />}
         </button>
-        <button className="btn-icon" onClick={exportAll} disabled={exporting} title="导出全部章节到正文目录">
-          <Download size={15} />
-        </button>
+
+        <div className="relative">
+          <button className="btn-icon" onClick={() => setMenu((v) => !v)} title="导出">
+            {exporting ? <Loader2 size={15} className="animate-spin" /> : <Download size={15} />}
+          </button>
+          {menu && (
+            <>
+              <div className="fixed inset-0 z-40" onClick={() => setMenu(false)} />
+              <div className="absolute right-0 top-9 z-50 w-[196px] animate-fade-up rounded-lg border border-line bg-surface p-1 shadow-float">
+                {[
+                  { icon: FolderDown, label: '导出到 正文/', hint: '一章一个 md', run: exportAll },
+                  { icon: FileText, label: '导出 DOCX', hint: 'Word 排版稿', run: exportDocx },
+                  { icon: BookOpen, label: '导出 EPUB', hint: '电子书', run: exportEpub },
+                ].map((item) => (
+                  <button
+                    key={item.label}
+                    onClick={item.run}
+                    disabled={exporting}
+                    className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-panel disabled:opacity-50"
+                  >
+                    <item.icon size={13} className="shrink-0 text-muted" />
+                    <span className="flex-1">
+                      <span className="block text-[12px] text-ink">{item.label}</span>
+                      <span className="block text-[9.5px] text-muted">{item.hint}</span>
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+        </div>
+
         <button className="btn-icon" onClick={onOpenSettings} title="设置">
           <Settings size={15} />
         </button>

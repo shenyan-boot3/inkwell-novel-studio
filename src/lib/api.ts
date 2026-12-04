@@ -60,6 +60,21 @@ export const api = {
     }),
 
   demo: () => request<{ meta: ProjectMeta }>('/api/demo', { method: 'POST', body: '{}' }),
+
+  exportDocx: (onlyId?: string) =>
+    request<{ file: string; path: string; chapters: number; words: number }>('/api/export/docx', {
+      method: 'POST',
+      body: JSON.stringify({ onlyId }),
+    }),
+  exportEpub: () =>
+    request<{ file: string; path: string; chapters: number; words: number }>('/api/export/epub', {
+      method: 'POST',
+      body: '{}',
+    }),
+  search: (q: string) =>
+    request<{ hits: { chapterId: string; title: string; index: number; snippet: string }[] }>(
+      `/api/search?q=${encodeURIComponent(q)}`,
+    ),
 }
 
 export interface ChatMessage {
