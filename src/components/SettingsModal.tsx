@@ -20,6 +20,13 @@ const PRESETS = [
     note: '本地 harness 的 OpenAI 兼容端口，按实际端口改',
   },
   {
+    id: 'relay',
+    name: '中转站 / one-api',
+    baseUrl: 'http://127.0.0.1:3065/v1',
+    model: 'auto',
+    note: '填你的中转地址，再拉一次模型列表选一个',
+  },
+  {
     id: 'custom',
     name: '自定义（OpenAI 兼容）',
     baseUrl: 'http://127.0.0.1:11434/v1',
@@ -40,6 +47,35 @@ export function SettingsModal({ open, onClose }: { open: boolean; onClose: () =>
   const [testing, setTesting] = useState(false)
   const [testResult, setTestResult] = useState<{ ok: boolean; text: string } | null>(null)
   const [proxy, setProxy] = useState<string | null>(null)
+  const [models, setModels] = useState<string[]>([])
+  const [modelFilter, setModelFilter] = useState('')
+  const [pulling, setPulling] = useState(false)
+  const [showModels, setShowModels] = useState(false)
+
+  const pullModels = async () => {
+    setPulling(true)
+    setModelFilter('')
+    try {
+      const res = await api.ping(model)
+      if (res.ok && res.models?.length) {
+        setModels(res.models)
+        setShowModels(true)
+        setTestResult({ ok: true, text: `拉到 ${res.models.length} 个模型，点一个填进「模型名」` })
+      } else {
+        setShowModels(false)
+        setTestResult({ ok: false, text: res.error || '这个网关不返回模型列表，直接手填模型名' })
+      }
+    } catch (err) {
+      setShowModels(false)
+      setTestResult({ ok: false, text: (err as Error).message })
+    } finally {
+      setPulling(false)
+    }
+  }
+
+  const shownModels = modelFilter.trim()
+    ? models.filter((m) => m.toLowerCase().includes(modelFilter.trim().toLowerCase()))
+    : models
 
   useEffect(() => {
     if (!open) return
@@ -47,6 +83,8 @@ export function SettingsModal({ open, onClose }: { open: boolean; onClose: () =>
       .net()
       .then((r) => setProxy(r.proxy))
       .catch(() => setProxy(null))
+    setShowModels(false)
+    setModelFilter('')
   }, [open])
 
   const test = async () => {
@@ -54,6 +92,7 @@ export function SettingsModal({ open, onClose }: { open: boolean; onClose: () =>
     setTestResult(null)
     try {
       const res = await api.ping(model)
+      if (res.ok && res.models?.length) setModels(res.models)
       setTestResult({
         ok: res.ok,
         text: res.ok
@@ -91,7 +130,7 @@ export function SettingsModal({ open, onClose }: { open: boolean; onClose: () =>
         {/* 模型 */}
         <section className="space-y-3">
           <h3 className="cap">模型接入</h3>
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-2 gap-2">
             {PRESETS.map((p) => {
               const active = model.provider === p.id
               return (
@@ -124,15 +163,63 @@ export function SettingsModal({ open, onClose }: { open: boolean; onClose: () =>
                 spellCheck={false}
               />
             </Field>
-            <Field label="模型名">
-              <input
-                className="field font-mono text-[12px]"
-                value={model.model}
-                onChange={(e) => setModel({ model: e.target.value })}
-                spellCheck={false}
-              />
+            <Field label="模型名" hint="不确定就点「拉取」">
+              <div className="flex gap-1.5">
+                <input
+                  className="field font-mono text-[12px]"
+                  value={model.model}
+                  onChange={(e) => setModel({ model: e.target.value })}
+                  spellCheck={false}
+                />
+                <button
+                  className="btn btn-line h-8 shrink-0 px-2 text-[11.5px]"
+                  onClick={pullModels}
+                  disabled={pulling}
+                  title="向这个地址要一次 /models，列出所有可用模型"
+                >
+                  {pulling ? <Loader2 size={12} className="animate-spin" /> : '拉取'}
+                </button>
+              </div>
             </Field>
           </div>
+
+          {showModels && (
+            <div className="rounded-lg border border-line bg-surface">
+              <div className="flex items-center gap-2 border-b border-line/70 px-2 py-1.5">
+                <input
+                  className="min-w-0 flex-1 bg-transparent text-[11.5px] text-ink outline-none placeholder:text-muted/70"
+                  placeholder={`筛选（共 ${models.length} 个）…`}
+                  value={modelFilter}
+                  onChange={(e) => setModelFilter(e.target.value)}
+                  spellCheck={false}
+                />
+                <button className="btn-icon h-5 w-5" onClick={() => setShowModels(false)} title="收起">
+                  <X size={11} />
+                </button>
+              </div>
+              <div className="scroll-thin max-h-44 overflow-y-auto p-1">
+                {shownModels.length === 0 && (
+                  <div className="px-2 py-3 text-center text-[11px] text-muted">没有匹配的模型</div>
+                )}
+                {shownModels.map((m) => (
+                  <button
+                    key={m}
+                    onClick={() => {
+                      setModel({ model: m })
+                      setShowModels(false)
+                      setTestResult(null)
+                    }}
+                    className={`flex w-full items-center gap-1.5 rounded px-2 py-1 text-left font-mono text-[11.5px] transition-colors hover:bg-panel ${
+                      m === model.model ? 'text-accent' : 'text-soft'
+                    }`}
+                  >
+                    {m === model.model && <Check size={10} />}
+                    <span className="truncate">{m}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
 
           <Field label="API Key" hint="仅保存在本机 localStorage">
             <input

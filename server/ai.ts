@@ -78,7 +78,12 @@ export function registerAiRoutes(app: Express) {
     if (!upstream.ok) {
       const text = await upstream.text().catch(() => '')
       const { status, message } = upstreamError(upstream.status, text)
-      res.status(status === 401 ? 401 : 502).json({ error: `模型服务返回 ${status}：${message}` })
+      // 中转站最常见的坑：模型名不在它的清单里，直接 404
+      const hint =
+        status === 404 || /model[^\n]{0,40}(not found|not exist|invalid|不存在)/i.test(message)
+          ? '（多半是模型名不对：设置 → 模型接入 点「拉取」，从列表里选一个）'
+          : ''
+      res.status(status === 401 ? 401 : 502).json({ error: `模型服务返回 ${status}：${message}${hint}` })
       return
     }
 

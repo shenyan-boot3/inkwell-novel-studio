@@ -197,17 +197,30 @@ powershell -ExecutionPolicy Bypass -File tools\install-shortcut.ps1
 
 ## 接入模型
 
-打开右上角 **设置 → 模型接入**，三选一：
+打开右上角 **设置 → 模型接入**，四选一：
 
 | 预设 | Base URL | 模型名 | 说明 |
 | --- | --- | --- | --- |
 | DeepSeek 官方 | `https://api.deepseek.com/v1` | `deepseek-chat` | 到 platform.deepseek.com 申请 Key |
 | DeepSeek Harness 网关 | `http://127.0.0.1:55460/v1` | `deepseek-chat` | 本地 harness 暴露的 OpenAI 兼容端口，按你的实际端口改 |
-| 自定义 | `http://127.0.0.1:11434/v1` | 任意 | Ollama / vLLM / one-api / LM Studio |
+| **中转站 / one-api** | `http://127.0.0.1:3065/v1` | 拉列表再选 | 各种 API 中转、聚合站、自建 one-api |
+| 自定义 | `http://127.0.0.1:11434/v1` | 任意 | Ollama / vLLM / LM Studio |
 
 - **API Key 只存在浏览器 localStorage**，不写进仓库、不上传。
 - 想给团队或服务器部署：把 Key 写进 `.env`（参考 `.env.example`），服务端会在前端没填时兜底。
 - 点「测试连接」会拉一次 `/models`，拉不到就退回一次极小的对话，用来验证地址与 Key。
+
+### 中转站怎么接（模型名对不上就在这里解决）
+
+中转站的模型清单每家都不一样，`deepseek-chat` 在 A 站有、B 站没有，填错就是一个 404。所以别猜：
+
+1. 点预设 **中转站 / one-api**，Base URL 换成你的地址（一般以 `/v1` 结尾）。
+2. 填 Key。
+3. 点「模型名」右边的 **拉取** —— 向 `${Base URL}/models` 要一次清单，91 个就是 91 个。
+4. 在清单里点一个（上面有筛选框，输 `deep` / `glm` 都能过滤），它会填进「模型名」。
+5. 点「测试连接」确认，`连接成功 · 11ms · 可用模型 91 个` 就成了。
+
+> 填错模型名时后端会直接告诉你：「模型服务返回 404：… （多半是模型名不对：设置 → 模型接入 点「拉取」，从列表里选一个）」。
 
 **机器挂着代理？** 服务启动时会自己找一遍代理：`HTTPS_PROXY` / `HTTP_PROXY` 环境变量 → Windows 系统代理（注册表里那项）→ macOS `scutil --proxy`。找到就接管所有出网请求，GitHub 拉 skill 和模型请求都走它；`127.0.0.1`、局域网地址、`NO_PROXY` 里的域名一律直连。设置 → 模型接入 底下会写一行「出网走本机代理 127.0.0.1:7890」，没有就是直连。
 
@@ -341,6 +354,7 @@ SSH：`git remote add origin git@github.com:<your-name>/inkwell-novel-studio.git
 - [x] 小说 Skill：贴文蒸馏 / GitHub 导入 / 逐条开关
 - [x] 卡片标签折叠，收起后空间让给同栏其它面板
 - [x] 自动识别系统代理，GitHub 导入与模型请求都能出网
+- [x] 中转站预设 + 拉取模型列表选择（不再靠猜模型名）
 - [ ] 多项目切换（一个工作台放多本书）
 - [ ] 拖拽排序、卷 / 分卷
 - [ ] 记忆大纲按关键词做本地向量检索，长书不爆上下文
