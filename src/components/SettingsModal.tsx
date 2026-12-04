@@ -193,12 +193,12 @@ export function SettingsModal({ open, onClose }: { open: boolean; onClose: () =>
               <button
                 key={key}
                 onClick={() => setUi({ fontFamily: key })}
-                className={`rounded-lg border px-3 py-2.5 text-left transition-colors ${
-                  ui.fontFamily === key ? 'border-accent/55 bg-accent-soft/45' : 'border-line/80 hover:border-line'
+                className={`rounded-lg border px-2.5 py-2 text-left transition-colors ${
+                  ui.fontFamily === key ? 'border-accent/60 bg-accent-soft/50' : 'border-line hover:border-accent/30'
                 }`}
               >
                 <div
-                  className="text-[13.5px] text-ink"
+                  className="text-[13px] text-ink"
                   style={{
                     fontFamily:
                       key === 'serif'
@@ -210,7 +210,7 @@ export function SettingsModal({ open, onClose }: { open: boolean; onClose: () =>
                 >
                   {label}
                 </div>
-                <div className="mt-1 text-[10px] leading-relaxed text-muted">{desc}</div>
+                <div className="mt-0.5 text-[10px] text-muted">{desc}</div>
               </button>
             ))}
           </div>

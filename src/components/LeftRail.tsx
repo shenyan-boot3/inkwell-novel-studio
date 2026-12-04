@@ -4,10 +4,12 @@ import {
   ChevronUp,
   Plus,
   Search,
+  Sparkles,
   Trash2,
   Pin,
   PinOff,
   Wand2,
+  ListTree,
   BarChart3,
   ArrowUp,
   ArrowDown,
@@ -60,10 +62,11 @@ export function LeftRail({
   }
 
   return (
-    <aside className="flex h-full w-[320px] shrink-0 flex-col gap-3.5 border-r border-line/60 bg-paper/40 p-3.5">
+    <aside className="flex h-full w-[318px] shrink-0 flex-col gap-2.5 border-r border-line bg-paper/60 p-2.5">
       {/* ---------- 下章要领 ---------- */}
-      <section className="card flex h-[174px] shrink-0 flex-col">
+      <section className="card flex h-[186px] shrink-0 flex-col">
         <div className="card-head">
+          <ListTree size={13} className="text-accent" />
           <span className="cap">下章要领</span>
           <span className="ml-auto flex items-center gap-1">
             <button
@@ -81,25 +84,26 @@ export function LeftRail({
           value={meta?.nextOutline ?? ''}
           onChange={(e) => patchMetaSoon({ nextOutline: e.target.value })}
           placeholder={'写下这一章必须发生的事：\n· 谁、在哪、要做什么\n· 遇到什么阻力\n· 留下什么钩子'}
-          className="scroll-thin flex-1 bg-transparent px-3.5 py-3 text-[12.5px] leading-[1.85] text-soft outline-none placeholder:text-muted/55"
+          className="scroll-thin flex-1 bg-transparent px-3 py-2.5 text-[12.5px] leading-[1.75] text-soft outline-none placeholder:text-muted/60"
         />
-        <div className="flex items-center justify-between px-3.5 py-1.5">
-          <span className="text-[10px] text-muted/80">续写时作为最高优先级</span>
-          <span className="readout text-[10px] text-muted/80">{countWords(meta?.nextOutline ?? '')} 字</span>
+        <div className="flex items-center justify-between border-t border-line px-3 py-1.5">
+          <span className="text-[10.5px] text-muted">续写时会作为最高优先级指令</span>
+          <span className="readout text-[10.5px] text-muted">{countWords(meta?.nextOutline ?? '')} 字</span>
         </div>
       </section>
 
       {/* ---------- 记忆大纲 ---------- */}
       <section className="card flex min-h-0 flex-1 flex-col">
         <div className="card-head">
+          <Sparkles size={13} className="text-jade" />
           <span className="cap">记忆大纲</span>
           <Badge>{memory.length}</Badge>
-          <button className="btn-icon ml-auto h-7 w-7" onClick={onNewMemory} title="手动新增一条记忆">
+          <button className="btn-icon ml-auto" onClick={onNewMemory} title="手动新增一条记忆">
             <Plus size={14} />
           </button>
         </div>
 
-        <div className="border-b border-line/60 px-3.5 py-2">
+        <div className="border-b border-line px-2.5 py-1.5">
           {editPremise ? (
             <textarea
               autoFocus
@@ -130,19 +134,19 @@ export function LeftRail({
           )}
         </div>
 
-        <div className="relative border-b border-line/60 px-3 py-2">
-          <Search size={12} className="absolute left-[18px] top-1/2 -translate-y-1/2 text-muted/70" />
+        <div className="relative border-b border-line px-2.5 py-1.5">
+          <Search size={12} className="absolute left-4 top-1/2 -translate-y-1/2 text-muted" />
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="检索人物、地点、伏笔…"
-            className="w-full rounded-md bg-panel/50 py-1 pl-6 pr-2 text-[11.5px] text-ink outline-none placeholder:text-muted/60 focus:bg-panel/80"
+            className="w-full rounded-md bg-panel/60 py-1 pl-6 pr-2 text-[11.5px] text-ink outline-none placeholder:text-muted/70 focus:bg-panel"
           />
         </div>
 
-        <div className="scroll-thin flex-1 overflow-y-auto p-2">
+        <div className="scroll-thin flex-1 overflow-y-auto p-1.5">
           {filtered.length === 0 && (
-            <div className="px-3 py-8 text-center text-[11.5px] leading-[1.9] text-muted/80">
+            <div className="px-2 py-6 text-center text-[11.5px] leading-relaxed text-muted">
               {memory.length ? '没有匹配的记忆' : '还没有记忆。写完一节，点正文下方的「提取记忆」，让 AI 读一遍再由你定稿。'}
             </div>
           )}
@@ -150,15 +154,15 @@ export function LeftRail({
             <div
               key={m.id}
               onClick={() => onEditMemory(m)}
-              className="group relative cursor-pointer rounded-md px-2 py-2 transition-colors hover:bg-panel/50"
+              className="group relative cursor-pointer rounded-lg border border-transparent px-2 py-1.5 transition-colors hover:border-line hover:bg-panel/60"
             >
               <div className="flex items-center gap-1.5">
                 <span
                   className="h-[5px] w-[5px] shrink-0 rounded-full"
                   style={{ background: KIND_COLOR[m.kind] ?? 'var(--c-muted)' }}
                 />
-                <span className="truncate text-[12.5px] font-medium text-ink">{m.title}</span>
-                {m.pinned && <Pin size={9} className="shrink-0 text-accent/80" />}
+                <span className="truncate text-[12px] font-medium text-ink">{m.title}</span>
+                {m.pinned && <Pin size={9} className="shrink-0 text-accent" />}
                 <span className="ml-auto hidden shrink-0 items-center gap-0.5 group-hover:flex">
                   <button
                     className="btn-icon h-5 w-5"
@@ -181,47 +185,49 @@ export function LeftRail({
                     <Trash2 size={10} />
                   </button>
                 </span>
-                <span className="ml-auto shrink-0 text-[9.5px] text-muted/70 group-hover:hidden">{m.kind}</span>
+                <span className="ml-auto shrink-0 text-[9.5px] text-muted group-hover:hidden">{m.kind}</span>
               </div>
-              <p className="mt-1 line-clamp-2 text-[10.5px] leading-[1.65] text-soft/70">{m.text}</p>
+              <p className="mt-0.5 line-clamp-2 text-[11px] leading-[1.6] text-soft/85">{m.text}</p>
             </div>
           ))}
         </div>
       </section>
 
       {/* ---------- 章节 ---------- */}
-      <section className="card flex max-h-[36%] min-h-[128px] shrink-0 flex-col">
+      <section className="card flex max-h-[40%] min-h-[132px] shrink-0 flex-col">
         <div className="card-head">
           <span className="cap">章节</span>
           <Badge>{meta?.chapters.length ?? 0}</Badge>
-          <span className="ml-auto text-[10px] text-muted/80">
+          <span className="ml-auto text-[10.5px] text-muted">
             {idx >= 0 ? `${idx + 1} / ${meta?.chapters.length ?? 0}` : '—'}
           </span>
-          <button className="btn-icon h-7 w-7" onClick={onStats} title="写作统计">
+          <button className="btn-icon" onClick={onStats} title="写作统计">
             <BarChart3 size={13} />
           </button>
-          <button className="btn-icon h-7 w-7" onClick={() => addChapter()} title="新建章节">
+          <button className="btn-icon" onClick={() => addChapter()} title="新建章节">
             <Plus size={14} />
           </button>
         </div>
 
-        <div className="scroll-thin flex-1 overflow-y-auto p-2">
+        <div className="scroll-thin flex-1 overflow-y-auto p-1.5">
           {(meta?.chapters ?? []).map((c, i) => {
             const active = c.id === currentId
             return (
               <div
                 key={c.id}
                 onClick={() => selectChapter(c.id)}
-                className={`group flex cursor-pointer items-center gap-2 rounded-md px-2 py-2 transition-colors ${
-                  active ? 'bg-accent-soft/55' : 'hover:bg-panel/50'
+                className={`group flex cursor-pointer items-center gap-2 rounded-lg border px-2 py-1.5 transition-colors ${
+                  active
+                    ? 'border-accent/35 bg-accent-soft/60'
+                    : 'border-transparent hover:border-line hover:bg-panel/60'
                 }`}
               >
                 <span
-                  className={`readout w-[20px] shrink-0 text-[10px] ${active ? 'text-accent' : 'text-muted/70'}`}
+                  className={`readout w-[22px] shrink-0 text-[10.5px] ${active ? 'text-accent' : 'text-muted'}`}
                 >
                   {String(i + 1).padStart(2, '0')}
                 </span>
-                <span className={`truncate text-[12.5px] ${active ? 'font-medium text-ink' : 'text-soft'}`}>
+                <span className={`truncate text-[12px] ${active ? 'font-medium text-ink' : 'text-soft'}`}>
                   {c.title || '未命名'}
                 </span>
                 <span className="ml-auto shrink-0 text-[9.5px] text-muted group-hover:hidden">{c.words || 0}字</span>
@@ -262,11 +268,11 @@ export function LeftRail({
           })}
         </div>
 
-        <div className="flex items-center gap-2 border-t border-line/60 p-2">
-          <button className="btn btn-line h-8 flex-1 text-[11.5px]" onClick={() => gotoChapter(-1)}>
+        <div className="flex items-center gap-1 border-t border-line p-1.5">
+          <button className="btn btn-line h-7 flex-1 text-[11.5px]" onClick={() => gotoChapter(-1)}>
             <ChevronUp size={12} /> 上一章
           </button>
-          <button className="btn btn-line h-8 flex-1 text-[11.5px]" onClick={() => gotoChapter(1)}>
+          <button className="btn btn-line h-7 flex-1 text-[11.5px]" onClick={() => gotoChapter(1)}>
             下一章 <ChevronDown size={12} />
           </button>
         </div>

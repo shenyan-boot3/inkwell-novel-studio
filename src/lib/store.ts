@@ -29,9 +29,9 @@ export interface UiPrefs {
 /** 排版与主题是个人偏好，存在本机浏览器里：换项目、换设备都不会被别人的设置覆盖 */
 export const DEFAULT_UI: UiPrefs = {
   theme: 'light',
-  fontFamily: 'serif',
+  fontFamily: 'sans',
   fontSize: 19,
-  lineHeight: 2.05,
+  lineHeight: 2,
   indent: true,
 }
 

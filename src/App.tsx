@@ -48,7 +48,7 @@ export default function App() {
     void boot()
   }, [boot])
 
-  // 主题
+  // 主题：存在本机，默认浅色，不受项目数据影响
   const uiTheme = useStore((s) => s.ui.theme)
   useEffect(() => {
     document.documentElement.dataset.theme = uiTheme
