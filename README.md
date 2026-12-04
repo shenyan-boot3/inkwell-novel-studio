@@ -127,6 +127,8 @@ https://raw.githubusercontent.com/<owner>/<repo>/main/x.md → 原样读取
 
 私有仓库不支持（不带 token 取不到 raw）。单文件上限 300KB，超时 12 秒；YAML frontmatter 里的 `name` / `description` 会被自动读出来填进表单。
 
+> 国内网络拉 raw.githubusercontent.com 基本要过代理，程序会自己认系统代理（见[接入模型](#接入模型)）。如果还是超时，说明代理没被认出来 —— 在启动前设 `HTTPS_PROXY=http://127.0.0.1:7890` 再开一次。
+
 ### 规则怎么写才有用
 
 - **写动作，别写形容词**。「少用『仿佛』『不禁』」比「语言要优美」有用一百倍。
@@ -207,6 +209,8 @@ powershell -ExecutionPolicy Bypass -File tools\install-shortcut.ps1
 - 想给团队或服务器部署：把 Key 写进 `.env`（参考 `.env.example`），服务端会在前端没填时兜底。
 - 点「测试连接」会拉一次 `/models`，拉不到就退回一次极小的对话，用来验证地址与 Key。
 
+**机器挂着代理？** 服务启动时会自己找一遍代理：`HTTPS_PROXY` / `HTTP_PROXY` 环境变量 → Windows 系统代理（注册表里那项）→ macOS `scutil --proxy`。找到就接管所有出网请求，GitHub 拉 skill 和模型请求都走它；`127.0.0.1`、局域网地址、`NO_PROXY` 里的域名一律直连。设置 → 模型接入 底下会写一行「出网走本机代理 127.0.0.1:7890」，没有就是直连。
+
 **没有 Key 也想试跑？** 仓库自带一个假模型：
 
 ```bash
@@ -253,6 +257,7 @@ inkwell-novel-studio/
 │  ├─ ai.ts           OpenAI 兼容代理（SSE 转发、连通性测试）
 │  ├─ store.ts        章节 / 项目文件读写、正文导出
 │  ├─ skills.ts       GitHub skill 拉取、地址换算、frontmatter 解析
+│  ├─ net.ts          系统代理识别，接管 fetch 出网（本机地址直连）
 │  ├─ export.ts       DOCX / EPUB 生成、全文检索
 │  ├─ system.ts       CPU / 内存 / NVIDIA GPU 实时读数
 │  ├─ demo.ts         示例项目《雾港手记》
@@ -335,6 +340,7 @@ SSH：`git remote add origin git@github.com:<your-name>/inkwell-novel-studio.git
 - [x] Windows 桌面启动器与图标
 - [x] 小说 Skill：贴文蒸馏 / GitHub 导入 / 逐条开关
 - [x] 卡片标签折叠，收起后空间让给同栏其它面板
+- [x] 自动识别系统代理，GitHub 导入与模型请求都能出网
 - [ ] 多项目切换（一个工作台放多本书）
 - [ ] 拖拽排序、卷 / 分卷
 - [ ] 记忆大纲按关键词做本地向量检索，长书不爆上下文

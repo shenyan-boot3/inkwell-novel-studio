@@ -81,6 +81,8 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ url }),
     }),
+
+  net: () => request<{ proxy: string | null }>('/api/net'),
 }
 
 export interface ChatMessage {

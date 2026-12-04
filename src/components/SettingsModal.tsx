@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Check, Loader2, PlugZap, X } from 'lucide-react'
 import { api } from '../lib/api'
 import { useStore } from '../lib/store'
@@ -39,6 +39,15 @@ export function SettingsModal({ open, onClose }: { open: boolean; onClose: () =>
 
   const [testing, setTesting] = useState(false)
   const [testResult, setTestResult] = useState<{ ok: boolean; text: string } | null>(null)
+  const [proxy, setProxy] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!open) return
+    api
+      .net()
+      .then((r) => setProxy(r.proxy))
+      .catch(() => setProxy(null))
+  }, [open])
 
   const test = async () => {
     setTesting(true)
@@ -175,6 +184,12 @@ export function SettingsModal({ open, onClose }: { open: boolean; onClose: () =>
               </span>
             )}
           </div>
+
+          <p className="text-[11px] leading-relaxed text-muted">
+            {proxy
+              ? `出网走本机代理 ${proxy} —— GitHub 拉取与模型请求都经过它，127.0.0.1 与局域网地址直连。`
+              : '直连出网，没有检测到代理。要改出网方式，设 HTTPS_PROXY 环境变量或系统代理后重启。'}
+          </p>
         </section>
 
         <div className="h-px bg-line" />

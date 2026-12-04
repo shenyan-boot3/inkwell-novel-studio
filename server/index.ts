@@ -20,9 +20,13 @@ import { systemStats } from './system.js'
 import { seedDemo } from './demo.js'
 import { buildDocx, buildEpub, searchAll } from './export.js'
 import { fetchSkill } from './skills.js'
+import { activeProxy, setupProxy } from './net.js'
 
 const app = express()
 const PORT = Number(process.env.PORT || process.env.INKWELL_PORT || 8788)
+
+// 国内机器上 GitHub / 部分网关要走本机代理，先接管 fetch 的出网路径
+await setupProxy()
 
 app.use(cors())
 app.use(express.json({ limit: '8mb' }))
@@ -132,6 +136,9 @@ app.get('/api/system', async (_req, res) => {
 })
 
 app.get('/api/health', (_req, res) => res.json({ ok: true, service: 'inkwell', version: '1.0.0' }))
+
+/** 出网方式：给设置页显示「已走本机代理」用 */
+app.get('/api/net', (_req, res) => res.json({ proxy: activeProxy() }))
 
 /** 载入示例项目：让第一次打开的人立刻看到成品长什么样 */
 app.post('/api/demo', async (_req, res) => {

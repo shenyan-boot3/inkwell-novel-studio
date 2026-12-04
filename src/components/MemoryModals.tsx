@@ -23,7 +23,7 @@ export function MemoryIngestModal({ open, onClose }: { open: boolean; onClose: (
   const [candidates, setCandidates] = useState<MemoryEntry[]>([])
   const [picked, setPicked] = useState<Record<string, boolean>>({})
   const [error, setError] = useState<string | null>(null)
-  const [result, setResult] = useState<{ added: number; updated: number; total: number } | null>(null)
+  const [result, setResult] = useState<{ added: number; updated: number; kept: number; total: number } | null>(null)
 
   const selected = useMemo(() => candidates.filter((c) => picked[c.id]), [candidates, picked])
 
@@ -88,7 +88,7 @@ export function MemoryIngestModal({ open, onClose }: { open: boolean; onClose: (
       })
       const parsed = parseLooseJson<{ entries?: Partial<MemoryEntry>[] }>(raw)
       if (!parsed?.entries?.length) throw new Error('合并结果为空')
-      const merged: MemoryEntry[] = parsed.entries
+      const cleaned: MemoryEntry[] = parsed.entries
         .filter((e) => (e.title || '').trim())
         .map((e) => ({
           id: (e.id || '').trim() || uid(),
@@ -99,12 +99,23 @@ export function MemoryIngestModal({ open, onClose }: { open: boolean; onClose: (
           pinned: meta.memory.find((m) => m.id === e.id)?.pinned,
           updatedAt: Date.now(),
         }))
+      // 模型偶尔会漏掉旧条目（上下文长、条目多的时候尤其明显）。
+      // 凡是 AI 没带回来的旧记忆，原样补回去 —— 一次合并不能把档案弄丢。
+      const seen = new Set(cleaned.map((m) => m.id))
+      const kept = meta.memory.filter((m) => !seen.has(m.id))
+      const merged: MemoryEntry[] = [
+        ...cleaned.filter((m, i) => cleaned.findIndex((x) => x.id === m.id) === i),
+        ...kept,
+      ]
       setMemory(merged)
       const added = merged.filter((m) => !before.has(m.id)).length
-      const updated = merged.length - added
-      setResult({ added, updated, total: merged.length })
+      const updated = merged.length - added - kept.length
+      setResult({ added, updated, kept: kept.length, total: merged.length })
       setStep('done')
-      notify(`记忆已植入：新增 ${added} 条，更新 ${updated} 条`, 'ok')
+      notify(
+        `记忆已植入：新增 ${added} 条，更新 ${updated} 条${kept.length ? `，原样保留 ${kept.length} 条` : ''}`,
+        'ok',
+      )
     } catch (err) {
       setError(`合并失败：${(err as Error).message}`)
       setStep('review')
@@ -199,7 +210,8 @@ export function MemoryIngestModal({ open, onClose }: { open: boolean; onClose: (
           </div>
           <span className="text-[13px] text-ink">已写入记忆大纲</span>
           <span className="text-[11.5px] text-muted">
-            新增 {result.added} 条 · 更新 {result.updated} 条 · 现有 {result.total} 条
+            新增 {result.added} 条 · 更新 {result.updated} 条
+            {result.kept ? ` · 原样保留 ${result.kept} 条` : ''} · 现有 {result.total} 条
           </span>
         </div>
       )}
