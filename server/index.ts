@@ -1,0 +1,126 @@
+import 'dotenv/config'
+import express from 'express'
+import cors from 'cors'
+import path from 'node:path'
+import fs from 'node:fs'
+import { ROOT } from './paths.js'
+import {
+  createChapter,
+  deleteChapter,
+  exportAll,
+  exportChapter,
+  moveChapter,
+  readChapter,
+  readMeta,
+  writeChapter,
+  writeMeta,
+} from './store.js'
+import { registerAiRoutes } from './ai.js'
+import { systemStats } from './system.js'
+import { seedDemo } from './demo.js'
+
+const app = express()
+const PORT = Number(process.env.PORT || process.env.INKWELL_PORT || 8788)
+
+app.use(cors())
+app.use(express.json({ limit: '8mb' }))
+
+/* ---------------- 项目 ---------------- */
+app.get('/api/project', async (_req, res) => {
+  const meta = await readMeta()
+  res.json({ meta, root: ROOT })
+})
+
+app.put('/api/project', async (req, res) => {
+  const current = await readMeta()
+  const patch = req.body ?? {}
+  const next = await writeMeta({
+    ...current,
+    ...patch,
+    chapters: current.chapters,
+    settings: { ...current.settings, ...(patch.settings ?? {}) },
+    atlas: { ...current.atlas, ...(patch.atlas ?? {}) },
+    memory: patch.memory ?? current.memory,
+  })
+  res.json(next)
+})
+
+/* ---------------- 章节 ---------------- */
+app.get('/api/chapters/:id', async (req, res) => {
+  res.json(await readChapter(req.params.id))
+})
+
+app.put('/api/chapters/:id', async (req, res) => {
+  const row = await writeChapter(req.params.id, req.body ?? {})
+  res.json(row)
+})
+
+app.post('/api/chapters', async (req, res) => {
+  const { title = '新章节', afterId } = req.body ?? {}
+  res.json(await createChapter(title, afterId))
+})
+
+app.delete('/api/chapters/:id', async (req, res) => {
+  res.json({ chapters: await deleteChapter(req.params.id) })
+})
+
+app.post('/api/chapters/:id/move', async (req, res) => {
+  res.json({ chapters: await moveChapter(req.params.id, req.body?.dir === 'up' ? 'up' : 'down') })
+})
+
+/* ---------------- 落盘到 正文/ ---------------- */
+app.post('/api/chapters/:id/export', async (req, res) => {
+  const meta = await readMeta()
+  const chapter = await readChapter(req.params.id)
+  await writeChapter(req.params.id, { title: chapter.title, content: chapter.content })
+  const result = await exportChapter(req.params.id, req.body?.textDir || meta.settings.textDir)
+  res.json(result)
+})
+
+app.post('/api/export-all', async (req, res) => {
+  const meta = await readMeta()
+  const results = await exportAll(req.body?.textDir || meta.settings.textDir)
+  res.json({ results, count: results.length })
+})
+
+/* ---------------- 系统 ---------------- */
+app.get('/api/system', async (_req, res) => {
+  try {
+    res.json(await systemStats())
+  } catch {
+    res.json({ cpu: { usage: 0, cores: 1, model: 'CPU' }, mem: { usage: 0, used: 0, total: 1 }, gpu: { available: false } })
+  }
+})
+
+app.get('/api/health', (_req, res) => res.json({ ok: true, service: 'inkwell', version: '1.0.0' }))
+
+/** 载入示例项目：让第一次打开的人立刻看到成品长什么样 */
+app.post('/api/demo', async (_req, res) => {
+  try {
+    const meta = await seedDemo()
+    res.json({ meta })
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message })
+  }
+})
+
+registerAiRoutes(app)
+
+/* ---------------- 生产环境托管前端 ---------------- */
+const dist = path.join(ROOT, 'dist')
+if (fs.existsSync(dist)) {
+  app.use(express.static(dist))
+  app.get(/^(?!\/api).*/, (_req, res) => res.sendFile(path.join(dist, 'index.html')))
+}
+
+const server = app.listen(PORT, '127.0.0.1', () => {
+  console.log(`\n  墨隐 Inkwell · 服务已启动  http://127.0.0.1:${PORT}\n`)
+})
+
+server.on('error', (err: NodeJS.ErrnoException) => {
+  if (err.code === 'EADDRINUSE') {
+    console.error(`\n  端口 ${PORT} 已被占用。换一个端口再启动：\n    PORT=8899 npm start\n`)
+    process.exit(1)
+  }
+  throw err
+})

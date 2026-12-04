@@ -1,0 +1,298 @@
+import { create } from 'zustand'
+import { persist } from 'zustand/middleware'
+import { api } from './api'
+import {
+  countWords,
+  DEFAULT_MODEL,
+  type ChapterMeta,
+  type MemoryEntry,
+  type ModelConfig,
+  type ProjectMeta,
+} from './types'
+
+export type ToastKind = 'ok' | 'err' | 'info'
+export interface Toast {
+  id: number
+  text: string
+  kind: ToastKind
+}
+
+interface Store {
+  ready: boolean
+  fatal: string | null
+  root: string
+  meta: ProjectMeta | null
+  currentId: string | null
+  content: string
+  chapterTitle: string
+  dirty: boolean
+  saving: boolean
+  savedAt: number | null
+  streaming: boolean
+
+  model: ModelConfig
+  setModel: (patch: Partial<ModelConfig>) => void
+
+  toast: Toast | null
+  notify: (text: string, kind?: ToastKind) => void
+  clearToast: () => void
+
+  boot: () => Promise<void>
+  patchMeta: (patch: Partial<ProjectMeta>) => void
+  patchMetaSoon: (patch: Partial<ProjectMeta>) => void
+
+  selectChapter: (id: string) => Promise<void>
+  setContent: (text: string) => void
+  setChapterTitle: (title: string) => void
+  saveDraft: () => Promise<void>
+  saveToDisk: () => Promise<void>
+  setStreaming: (v: boolean) => void
+
+  addChapter: (title?: string) => Promise<void>
+  removeChapter: (id: string) => Promise<void>
+  shiftChapter: (dir: 'up' | 'down') => Promise<void>
+  gotoChapter: (delta: 1 | -1) => Promise<void>
+
+  setMemory: (list: MemoryEntry[]) => void
+  mergeMemory: (list: MemoryEntry[]) => void
+  setAtlas: (atlas: ProjectMeta['atlas']) => void
+}
+
+let draftTimer: ReturnType<typeof setTimeout> | null = null
+let metaTimer: ReturnType<typeof setTimeout> | null = null
+let pendingMeta: Partial<ProjectMeta> = {}
+let toastSeq = 1
+
+export const useStore = create<Store>()(
+  persist(
+    (set, get) => ({
+      ready: false,
+      fatal: null,
+      root: '',
+      meta: null,
+      currentId: null,
+      content: '',
+      chapterTitle: '',
+      dirty: false,
+      saving: false,
+      savedAt: null,
+      streaming: false,
+
+      model: DEFAULT_MODEL,
+      setModel: (patch) => set((s) => ({ model: { ...s.model, ...patch } })),
+
+      toast: null,
+      notify: (text, kind = 'info') => {
+        const id = toastSeq++
+        set({ toast: { id, text, kind } })
+        setTimeout(() => {
+          if (get().toast?.id === id) set({ toast: null })
+        }, kind === 'err' ? 5200 : 2600)
+      },
+      clearToast: () => set({ toast: null }),
+
+      boot: async () => {
+        try {
+          const { meta, root } = await api.project()
+          set({ meta, root })
+          const first = meta.chapters[0]
+          if (first) await get().selectChapter(first.id)
+          set({ ready: true })
+        } catch (err) {
+          set({ fatal: (err as Error).message, ready: true })
+        }
+      },
+
+      patchMeta: (patch) => {
+        const meta = get().meta
+        if (!meta) return
+        const next: ProjectMeta = { ...meta, ...patch, updatedAt: Date.now() }
+        set({ meta: next })
+        api.saveProject(patch).catch((err) => get().notify((err as Error).message, 'err'))
+      },
+
+      patchMetaSoon: (patch) => {
+        const meta = get().meta
+        if (!meta) return
+        set({ meta: { ...meta, ...patch } })
+        pendingMeta = { ...pendingMeta, ...patch }
+        if (metaTimer) clearTimeout(metaTimer)
+        metaTimer = setTimeout(() => {
+          const payload = pendingMeta
+          pendingMeta = {}
+          metaTimer = null
+          api.saveProject(payload).catch((err) => get().notify((err as Error).message, 'err'))
+        }, 700)
+      },
+
+      selectChapter: async (id) => {
+        const state = get()
+        if (state.currentId === id && state.ready) return
+        if (state.dirty && state.currentId) {
+          await api.saveChapter(state.currentId, { title: state.chapterTitle, content: state.content })
+        }
+        const data = await api.chapter(id)
+        set({
+          currentId: id,
+          content: data.content,
+          chapterTitle: data.title,
+          dirty: false,
+          savedAt: null,
+        })
+      },
+
+      setContent: (text) => {
+        set({ content: text, dirty: true })
+        const { currentId, meta } = get()
+        if (!currentId || !meta) return
+        if (draftTimer) clearTimeout(draftTimer)
+        draftTimer = setTimeout(() => {
+          draftTimer = null
+          const s = get()
+          if (!s.currentId || !s.dirty) return
+          api
+            .saveChapter(s.currentId, { title: s.chapterTitle, content: s.content })
+            .then((row) => {
+              const m = get().meta
+              if (!m) return
+              set({
+                dirty: false,
+                savedAt: Date.now(),
+                meta: { ...m, chapters: m.chapters.map((c) => (c.id === row.id ? row : c)) },
+              })
+            })
+            .catch((err) => get().notify(`草稿保存失败：${(err as Error).message}`, 'err'))
+        }, meta.settings.autoSaveMs)
+      },
+
+      setChapterTitle: (title) => {
+        set({ chapterTitle: title, dirty: true })
+        const { currentId, meta } = get()
+        if (!currentId || !meta) return
+        const m = { ...meta, chapters: meta.chapters.map((c) => (c.id === currentId ? { ...c, title } : c)) }
+        set({ meta: m })
+        get().setContent(get().content)
+      },
+
+      saveDraft: async () => {
+        const { currentId, content, chapterTitle, meta } = get()
+        if (!currentId) return
+        set({ saving: true })
+        try {
+          const row = await api.saveChapter(currentId, { title: chapterTitle, content })
+          const m = get().meta
+          if (m) set({ meta: { ...m, chapters: m.chapters.map((c) => (c.id === row.id ? row : c)) } })
+          set({ dirty: false, savedAt: Date.now() })
+          if (!meta) return
+        } catch (err) {
+          get().notify((err as Error).message, 'err')
+        } finally {
+          set({ saving: false })
+        }
+      },
+
+      saveToDisk: async () => {
+        const { currentId, content, chapterTitle, meta } = get()
+        if (!currentId || !meta) return
+        set({ saving: true })
+        try {
+          await api.saveChapter(currentId, { title: chapterTitle, content })
+          const result = await api.exportChapter(currentId, meta.settings.textDir)
+          set({ dirty: false, savedAt: Date.now() })
+          const m = get().meta
+          if (m) {
+            set({
+              meta: {
+                ...m,
+                chapters: m.chapters.map((c) =>
+                  c.id === currentId
+                    ? { ...c, title: chapterTitle, words: countWords(content), updatedAt: Date.now() }
+                    : c,
+                ),
+              },
+            })
+          }
+          get().notify(`已写入 ${result.dir}\\${result.file}`, 'ok')
+        } catch (err) {
+          get().notify((err as Error).message, 'err')
+        } finally {
+          set({ saving: false })
+        }
+      },
+
+      setStreaming: (v) => set({ streaming: v }),
+
+      addChapter: async (title) => {
+        const { meta, currentId } = get()
+        if (!meta) return
+        const row = await api.createChapter(title || `第${meta.chapters.length + 1}章 未命名`, currentId ?? undefined)
+        set({ meta: { ...meta, chapters: [...meta.chapters, row] } })
+        const fresh = await api.project()
+        set({ meta: fresh.meta })
+        await get().selectChapter(row.id)
+        get().notify('已新建章节', 'ok')
+      },
+
+      removeChapter: async (id) => {
+        const { meta, currentId } = get()
+        if (!meta || meta.chapters.length <= 1) {
+          get().notify('至少保留一章', 'err')
+          return
+        }
+        const { chapters } = await api.deleteChapter(id)
+        set({ meta: { ...meta, chapters } })
+        if (currentId === id) {
+          const next = chapters[0]
+          set({ currentId: null })
+          if (next) await get().selectChapter(next.id)
+        }
+        get().notify('章节已删除', 'ok')
+      },
+
+      shiftChapter: async (dir) => {
+        const { currentId, meta } = get()
+        if (!currentId || !meta) return
+        const { chapters } = await api.moveChapter(currentId, dir)
+        set({ meta: { ...meta, chapters } })
+      },
+
+      gotoChapter: async (delta) => {
+        const { currentId, meta } = get()
+        if (!currentId || !meta) return
+        const i = meta.chapters.findIndex((c) => c.id === currentId)
+        const target = meta.chapters[i + delta]
+        if (target) await get().selectChapter(target.id)
+        else get().notify(delta > 0 ? '已经是最后一章了' : '已经是第一章了', 'info')
+      },
+
+      setMemory: (list) => {
+        const meta = get().meta
+        if (!meta) return
+        get().patchMeta({ memory: list })
+      },
+
+      mergeMemory: (list) => {
+        const meta = get().meta
+        if (!meta) return
+        get().patchMeta({ memory: list })
+      },
+
+      setAtlas: (atlas) => get().patchMeta({ atlas }),
+    }),
+    {
+      name: 'inkwell-settings',
+      partialize: (s) => ({ model: s.model }),
+    },
+  ),
+)
+
+export function chapterIndexOf(meta: ProjectMeta | null, id: string | null) {
+  if (!meta || !id) return -1
+  return meta.chapters.findIndex((c) => c.id === id)
+}
+
+export function neighborOf(meta: ProjectMeta | null, id: string | null): { prev?: ChapterMeta; next?: ChapterMeta } {
+  const i = chapterIndexOf(meta, id)
+  if (!meta || i < 0) return {}
+  return { prev: meta.chapters[i - 1], next: meta.chapters[i + 1] }
+}

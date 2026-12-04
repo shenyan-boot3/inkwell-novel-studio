@@ -1,0 +1,185 @@
+import type { ChapterMeta, ModelConfig, ProjectMeta } from './types'
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(path, {
+    ...init,
+    headers: { 'Content-Type': 'application/json', ...(init?.headers ?? {}) },
+  })
+  const text = await res.text()
+  let data: any = null
+  try {
+    data = text ? JSON.parse(text) : null
+  } catch {
+    data = { error: text }
+  }
+  if (!res.ok) throw new Error(data?.error || `请求失败（${res.status}）`)
+  return data as T
+}
+
+export const api = {
+  project: () => request<{ meta: ProjectMeta; root: string }>('/api/project'),
+  saveProject: (patch: Partial<ProjectMeta>) =>
+    request<ProjectMeta>('/api/project', { method: 'PUT', body: JSON.stringify(patch) }),
+
+  chapter: (id: string) => request<{ id: string; title: string; content: string }>(`/api/chapters/${id}`),
+  saveChapter: (id: string, patch: { title?: string; content?: string }) =>
+    request<ChapterMeta>(`/api/chapters/${id}`, { method: 'PUT', body: JSON.stringify(patch) }),
+  createChapter: (title: string, afterId?: string) =>
+    request<ChapterMeta>('/api/chapters', { method: 'POST', body: JSON.stringify({ title, afterId }) }),
+  deleteChapter: (id: string) =>
+    request<{ chapters: ChapterMeta[] }>(`/api/chapters/${id}`, { method: 'DELETE' }),
+  moveChapter: (id: string, dir: 'up' | 'down') =>
+    request<{ chapters: ChapterMeta[] }>(`/api/chapters/${id}/move`, {
+      method: 'POST',
+      body: JSON.stringify({ dir }),
+    }),
+
+  exportChapter: (id: string, textDir: string) =>
+    request<{ file: string; path: string; dir: string; words: number; chars: number }>(
+      `/api/chapters/${id}/export`,
+      { method: 'POST', body: JSON.stringify({ textDir }) },
+    ),
+  exportAll: (textDir: string) =>
+    request<{ count: number; results: { file: string }[] }>('/api/export-all', {
+      method: 'POST',
+      body: JSON.stringify({ textDir }),
+    }),
+
+  system: () =>
+    request<{
+      cpu: { usage: number; cores: number; model: string }
+      mem: { usage: number; used: number; total: number }
+      gpu: { available: boolean; name?: string; util?: number; memUsed?: number; memTotal?: number; temp?: number }
+      uptime: number
+    }>('/api/system'),
+
+  ping: (cfg: ModelConfig) =>
+    request<{ ok: boolean; latency?: number; models?: string[]; error?: string }>('/api/ai/ping', {
+      method: 'POST',
+      body: JSON.stringify({ baseUrl: cfg.baseUrl, apiKey: cfg.apiKey, model: cfg.model }),
+    }),
+
+  demo: () => request<{ meta: ProjectMeta }>('/api/demo', { method: 'POST', body: '{}' }),
+}
+
+export interface ChatMessage {
+  role: 'system' | 'user' | 'assistant'
+  content: string
+}
+
+/** 一次性取回完整文本（结构化任务用） */
+export async function chatOnce(
+  cfg: ModelConfig,
+  messages: ChatMessage[],
+  opts: { json?: boolean; temperature?: number; maxTokens?: number } = {},
+): Promise<string> {
+  const data = await request<{ text: string; error?: string }>('/api/ai/chat', {
+    method: 'POST',
+    body: JSON.stringify({
+      baseUrl: cfg.baseUrl,
+      apiKey: cfg.apiKey,
+      model: cfg.model,
+      messages,
+      temperature: opts.temperature ?? cfg.temperature,
+      maxTokens: opts.maxTokens ?? 2048,
+      json: opts.json ?? false,
+      stream: false,
+    }),
+  })
+  return data.text ?? ''
+}
+
+/** 流式续写：逐字回调 */
+export async function chatStream(
+  cfg: ModelConfig,
+  messages: ChatMessage[],
+  handlers: { onDelta: (chunk: string, full: string) => void; signal?: AbortSignal },
+): Promise<string> {
+  const res = await fetch('/api/ai/chat', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      baseUrl: cfg.baseUrl,
+      apiKey: cfg.apiKey,
+      model: cfg.model,
+      messages,
+      temperature: cfg.temperature,
+      maxTokens: cfg.maxTokens,
+      stream: true,
+    }),
+    signal: handlers.signal,
+  })
+
+  if (!res.ok) {
+    const text = await res.text()
+    let msg = text
+    try {
+      msg = JSON.parse(text)?.error ?? text
+    } catch {
+      /* 原文 */
+    }
+    throw new Error(msg)
+  }
+
+  const reader = res.body?.getReader()
+  if (!reader) throw new Error('浏览器不支持流式读取')
+  const decoder = new TextDecoder()
+  let buffer = ''
+  let full = ''
+
+  while (true) {
+    const { done, value } = await reader.read()
+    if (done) break
+    buffer += decoder.decode(value, { stream: true })
+    const lines = buffer.split('\n')
+    buffer = lines.pop() ?? ''
+    for (const line of lines) {
+      const t = line.trim()
+      if (!t.startsWith('data:')) continue
+      const payload = t.slice(5).trim()
+      if (!payload) continue
+      let evt: any
+      try {
+        evt = JSON.parse(payload)
+      } catch {
+        continue // 半包或心跳，跳过
+      }
+      if (evt.error) throw new Error(String(evt.error))
+      if (typeof evt.delta === 'string') {
+        full += evt.delta
+        handlers.onDelta(evt.delta, full)
+      }
+    }
+  }
+  return full
+}
+
+/** 从模型返回里抠出 JSON（容忍 ```json 围栏与前后废话） */
+export function parseLooseJson<T>(raw: string): T | null {
+  if (!raw) return null
+  const cleaned = raw
+    .replace(/^\uFEFF/, '')
+    .replace(/```(?:json)?/gi, '')
+    .replace(/```/g, '')
+    .trim()
+  const tryParse = (s: string) => {
+    try {
+      return JSON.parse(s) as T
+    } catch {
+      return null
+    }
+  }
+  const direct = tryParse(cleaned)
+  if (direct) return direct
+  const first = cleaned.search(/[[{]/)
+  if (first < 0) return null
+  const lastCurly = cleaned.lastIndexOf('}')
+  const lastSquare = cleaned.lastIndexOf(']')
+  const last = Math.max(lastCurly, lastSquare)
+  if (last > first) {
+    const sliced = cleaned.slice(first, last + 1)
+    const parsed = tryParse(sliced)
+    if (parsed) return parsed
+  }
+  return null
+}

@@ -1,0 +1,187 @@
+import type { Express, Request, Response } from 'express'
+
+const envKey = () => process.env.INKWELL_API_KEY || process.env.DEEPSEEK_API_KEY || process.env.OPENAI_API_KEY || ''
+
+export function normalizeBase(raw?: string): string {
+  let base = (raw || '').trim().replace(/\/+$/, '')
+  if (!base) base = 'https://api.deepseek.com/v1'
+  if (base.endsWith('/chat/completions')) base = base.slice(0, -'/chat/completions'.length)
+  if (!/^https?:\/\//i.test(base)) base = `http://${base}`
+  return base
+}
+
+interface ChatBody {
+  baseUrl?: string
+  apiKey?: string
+  model?: string
+  messages: { role: 'system' | 'user' | 'assistant'; content: string }[]
+  temperature?: number
+  maxTokens?: number
+  stream?: boolean
+  json?: boolean
+}
+
+function upstreamError(status: number, text: string) {
+  let detail = text
+  try {
+    const parsed = JSON.parse(text)
+    detail = parsed?.error?.message || parsed?.message || text
+  } catch {
+    /* 原文即详情 */
+  }
+  return { status, message: String(detail).slice(0, 600) }
+}
+
+export function registerAiRoutes(app: Express) {
+  app.post('/api/ai/chat', async (req: Request, res: Response) => {
+    const body = req.body as ChatBody
+    const base = normalizeBase(body.baseUrl)
+    const key = (body.apiKey || '').trim() || envKey()
+    const model = (body.model || 'deepseek-chat').trim()
+
+    if (!key) {
+      res.status(400).json({ error: '缺少 API Key：请在右上角「设置」里填入，或配置环境变量 INKWELL_API_KEY。' })
+      return
+    }
+
+    const payload: Record<string, unknown> = {
+      model,
+      messages: body.messages,
+      temperature: typeof body.temperature === 'number' ? body.temperature : 0.85,
+      stream: !!body.stream,
+    }
+    if (body.maxTokens) payload.max_tokens = body.maxTokens
+    if (body.json) payload.response_format = { type: 'json_object' }
+
+    const controller = new AbortController()
+    // 注意：要用 res 的 close（客户端断开），req 的 close 在请求体读完就会触发
+    res.on('close', () => {
+      if (!res.writableEnded) controller.abort()
+    })
+
+    let upstream: globalThis.Response
+    try {
+      upstream = await fetch(`${base}/chat/completions`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${key}`,
+        },
+        body: JSON.stringify(payload),
+        signal: controller.signal,
+      })
+    } catch (err) {
+      res.status(502).json({ error: `连接模型服务失败：${(err as Error).message}` })
+      return
+    }
+
+    if (!upstream.ok) {
+      const text = await upstream.text().catch(() => '')
+      const { status, message } = upstreamError(upstream.status, text)
+      res.status(status === 401 ? 401 : 502).json({ error: `模型服务返回 ${status}：${message}` })
+      return
+    }
+
+    // ---- 非流式：一次性返回全文 ----
+    if (!body.stream) {
+      try {
+        const data = (await upstream.json()) as any
+        const text = data?.choices?.[0]?.message?.content ?? ''
+        res.json({ text, usage: data?.usage ?? null, model: data?.model ?? model })
+      } catch (err) {
+        res.status(502).json({ error: `解析模型响应失败：${(err as Error).message}` })
+      }
+      return
+    }
+
+    // ---- 流式：把上游 SSE 拆成 delta 事件转发 ----
+    res.writeHead(200, {
+      'Content-Type': 'text/event-stream; charset=utf-8',
+      'Cache-Control': 'no-cache, no-transform',
+      Connection: 'keep-alive',
+      'X-Accel-Buffering': 'no',
+    })
+    res.write(': open\n\n')
+
+    const reader = upstream.body?.getReader()
+    if (!reader) {
+      res.write(`data: ${JSON.stringify({ error: '模型服务没有返回流式内容' })}\n\n`)
+      res.end()
+      return
+    }
+
+    const decoder = new TextDecoder()
+    let buffer = ''
+    let full = ''
+
+    try {
+      while (true) {
+        const { done, value } = await reader.read()
+        if (done) break
+        buffer += decoder.decode(value, { stream: true })
+        const lines = buffer.split('\n')
+        buffer = lines.pop() ?? ''
+        for (const line of lines) {
+          const trimmed = line.trim()
+          if (!trimmed.startsWith('data:')) continue
+          const data = trimmed.slice(5).trim()
+          if (!data || data === '[DONE]') continue
+          try {
+            const json = JSON.parse(data)
+            const delta = json?.choices?.[0]?.delta?.content
+            if (typeof delta === 'string' && delta.length > 0) {
+              full += delta
+              res.write(`data: ${JSON.stringify({ delta })}\n\n`)
+            }
+          } catch {
+            /* 忽略心跳与半包 */
+          }
+        }
+      }
+      res.write(`data: ${JSON.stringify({ done: true, text: full })}\n\n`)
+      res.end()
+    } catch (err) {
+      if (!res.writableEnded) {
+        res.write(`data: ${JSON.stringify({ error: `流式读取中断：${(err as Error).message}` })}\n\n`)
+        res.end()
+      }
+    }
+  })
+
+  app.post('/api/ai/ping', async (req: Request, res: Response) => {
+    const { baseUrl, apiKey, model } = req.body as ChatBody
+    const base = normalizeBase(baseUrl)
+    const key = (apiKey || '').trim() || envKey()
+    if (!key) {
+      res.status(400).json({ ok: false, error: '缺少 API Key' })
+      return
+    }
+    const started = Date.now()
+    try {
+      const r = await fetch(`${base}/models`, { headers: { Authorization: `Bearer ${key}` } })
+      if (r.ok) {
+        const data = (await r.json()) as any
+        const models = Array.isArray(data?.data) ? data.data.map((m: any) => m.id) : []
+        res.json({ ok: true, latency: Date.now() - started, models, model })
+        return
+      }
+    } catch {
+      /* 有些网关不支持 /models，退化为一次极小的对话 */
+    }
+    try {
+      const r = await fetch(`${base}/chat/completions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
+        body: JSON.stringify({ model: model || 'deepseek-chat', messages: [{ role: 'user', content: 'ping' }], max_tokens: 1 }),
+      })
+      const text = await r.text()
+      if (!r.ok) {
+        res.status(200).json({ ok: false, error: `HTTP ${r.status}: ${text.slice(0, 200)}` })
+        return
+      }
+      res.json({ ok: true, latency: Date.now() - started, models: [], model })
+    } catch (err) {
+      res.json({ ok: false, error: (err as Error).message })
+    }
+  })
+}

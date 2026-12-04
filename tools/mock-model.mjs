@@ -1,0 +1,84 @@
+import http from 'node:http'
+
+const PORT = 8790
+
+const PROSE =
+  '雾散了一些。\n\n阿棠把外套的扣子扣到最上面一颗，跟着沈砚往街里走。石板是干的，踩上去没有声音。\n\n门后没有灯，只有一股温热的、刚烧过纸的气味。'
+
+const EXTRACT = {
+  summary: '沈砚与阿棠登上白螺礁，被一个陌生男人迎进屋里，对方说饭还没好。',
+  entries: [
+    { kind: '人物', title: '穿长衫的陌生人', text: '旧式长衫，头发梳得整齐，说“你们来得比上一批早”，对年份的记忆是错的。', tags: ['白螺礁', '居民'] },
+    { kind: '地点', title: '白螺礁的街', text: '石板干净无落叶无螺壳，门环擦得发亮，街尽头有脚步声踩在水上。', tags: ['街', '异常'] },
+    { kind: '伏笔', title: '“上一批”', text: '陌生人提到“上一批”，暗示此前有人上岛，去向未明。', tags: ['伏笔', '上一批'] },
+  ],
+}
+
+const MERGE = {
+  entries: [
+    { id: '', kind: '人物', title: '沈砚', text: '二十六岁，前海关测绘员，为查父亲失踪登上白螺礁。', tags: ['主角'] },
+    { id: '', kind: '人物', title: '阿棠', text: '二十二岁，跑单帮出身，胆大心细，与沈砚有未说破的旧事。', tags: ['同伴'] },
+    { id: '', kind: '人物', title: '穿长衫的陌生人', text: '旧式长衫，自称等他们很久，把年份说错，提到“上一批”。', tags: ['白螺礁'] },
+    { id: '', kind: '地点', title: '白螺礁的街', text: '石板干净无落叶，门环发亮，街尽头有踩水的脚步声。', tags: ['街'] },
+    { id: '', kind: '设定', title: '白螺礁的时间', text: '岛上的人记错年份，屋里钟停在同一刻，罗盘进岛会打转。', tags: ['规则'] },
+    { id: '', kind: '伏笔', title: '“上一批”', text: '陌生人提到此前有人上岛，去向未明。', tags: ['伏笔'] },
+  ],
+}
+
+const LEXICON = {
+  items: [
+    { word: '外强中干', kind: '成语', meaning: '表面强硬，内里虚弱', example: '他把话说得很满，手却一直按着桌沿——外强中干，阿棠一眼就看穿了。' },
+    { word: '色厉内荏', kind: '成语', meaning: '神色严厉，内心怯懦', example: '沈砚声色不动，只有阿棠知道他色厉内荏，掌心全是汗。' },
+    { word: '硬撑', kind: '词语', meaning: '勉强支撑', example: '他嘴上硬撑，脚下却往门边挪了半步。' },
+  ],
+}
+
+function sse(res, text) {
+  res.writeHead(200, {
+    'Content-Type': 'text/event-stream; charset=utf-8',
+    'Cache-Control': 'no-cache',
+    Connection: 'keep-alive',
+  })
+  const chunks = text.match(/[\s\S]{1,6}/g) ?? []
+  let i = 0
+  const timer = setInterval(() => {
+    if (i >= chunks.length) {
+      clearInterval(timer)
+      res.write('data: [DONE]\n\n')
+      res.end()
+      return
+    }
+    res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: chunks[i++] } }] })}\n\n`)
+  }, 25)
+}
+
+const server = http.createServer((req, res) => {
+  if (req.method === 'GET' && req.url.endsWith('/models')) {
+    res.writeHead(200, { 'Content-Type': 'application/json' })
+    res.end(JSON.stringify({ data: [{ id: 'mock-writer' }, { id: 'mock-fast' }] }))
+    return
+  }
+  if (req.method !== 'POST' || !req.url.includes('/chat/completions')) {
+    res.writeHead(404).end()
+    return
+  }
+  let body = ''
+  req.on('data', (c) => (body += c))
+  req.on('end', () => {
+    const parsed = JSON.parse(body || '{}')
+    const sys = parsed.messages?.find((m) => m.role === 'system')?.content ?? ''
+    if (parsed.stream) {
+      sse(res, PROSE)
+      return
+    }
+    let payload = { text: '好的。' }
+    if (sys.includes('设定档案管理员')) payload = MERGE
+    else if (sys.includes('责任编辑')) payload = EXTRACT
+    else if (sys.includes('用词顾问')) payload = LEXICON
+    else payload = { text: '· 一句话：沈砚一行在白螺礁过夜。\n· 饭桌上的试探。\n· 钟停在同一个时刻。' }
+    res.writeHead(200, { 'Content-Type': 'application/json' })
+    res.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify(payload) } }], usage: {} }))
+  })
+})
+
+server.listen(PORT, '127.0.0.1', () => console.log('mock model on', PORT))
