@@ -49,9 +49,10 @@ export default function App() {
   }, [boot])
 
   // 主题
+  const uiTheme = useStore((s) => s.ui.theme)
   useEffect(() => {
-    document.documentElement.dataset.theme = meta?.settings.theme ?? 'light'
-  }, [meta?.settings.theme])
+    document.documentElement.dataset.theme = uiTheme
+  }, [uiTheme])
 
   // 空项目自动建第一章
   useEffect(() => {

@@ -18,6 +18,23 @@ export interface Toast {
   kind: ToastKind
 }
 
+export interface UiPrefs {
+  theme: 'light' | 'dark'
+  fontFamily: 'sans' | 'serif' | 'kai'
+  fontSize: number
+  lineHeight: number
+  indent: boolean
+}
+
+/** 排版与主题是个人偏好，存在本机浏览器里：换项目、换设备都不会被别人的设置覆盖 */
+export const DEFAULT_UI: UiPrefs = {
+  theme: 'light',
+  fontFamily: 'serif',
+  fontSize: 19,
+  lineHeight: 2.05,
+  indent: true,
+}
+
 interface Store {
   ready: boolean
   fatal: string | null
@@ -33,6 +50,9 @@ interface Store {
 
   model: ModelConfig
   setModel: (patch: Partial<ModelConfig>) => void
+
+  ui: UiPrefs
+  setUi: (patch: Partial<UiPrefs>) => void
 
   toast: Toast | null
   notify: (text: string, kind?: ToastKind) => void
@@ -82,6 +102,9 @@ export const useStore = create<Store>()(
 
       model: DEFAULT_MODEL,
       setModel: (patch) => set((s) => ({ model: { ...s.model, ...patch } })),
+
+      ui: DEFAULT_UI,
+      setUi: (patch) => set((s) => ({ ui: { ...s.ui, ...patch } })),
 
       toast: null,
       notify: (text, kind = 'info') => {
@@ -289,7 +312,7 @@ export const useStore = create<Store>()(
     }),
     {
       name: 'inkwell-settings',
-      partialize: (s) => ({ model: s.model }),
+      partialize: (s) => ({ model: s.model, ui: s.ui }),
     },
   ),
 )

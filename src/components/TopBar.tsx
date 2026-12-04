@@ -38,6 +38,8 @@ export function TopBar({
 }) {
   const meta = useStore((s) => s.meta)
   const model = useStore((s) => s.model)
+  const ui = useStore((s) => s.ui)
+  const setUi = useStore((s) => s.setUi)
   const patchMetaSoon = useStore((s) => s.patchMetaSoon)
   const notify = useStore((s) => s.notify)
   const [stats, setStats] = useState<SysStats | null>(null)
@@ -70,10 +72,9 @@ export function TopBar({
     }
   }, [])
 
-  const theme = meta?.settings.theme ?? 'light'
+  const theme = ui.theme
   const toggleTheme = () => {
-    if (!meta) return
-    patchMetaSoon({ settings: { ...meta.settings, theme: theme === 'light' ? 'dark' : 'light' } })
+    setUi({ theme: theme === 'light' ? 'dark' : 'light' })
   }
 
   const exportAll = async () => {
@@ -119,19 +120,19 @@ export function TopBar({
   const gpuValue = stats?.gpu.available ? `${Math.round(stats.gpu.util ?? 0)}%` : '—'
 
   return (
-    <header className="relative z-30 flex h-[54px] shrink-0 items-center gap-3 border-b border-line bg-surface/85 px-3 backdrop-blur-md">
+    <header className="relative z-30 flex h-[56px] shrink-0 items-center gap-4 border-b border-line/70 bg-surface/80 px-4 backdrop-blur-md">
       {/* 品牌 */}
-      <div className="flex items-center gap-2.5 pl-1 pr-1">
-        <div className="relative flex h-8 w-8 items-center justify-center rounded-[9px] bg-accent shadow-sm">
-          <Feather size={15} className="text-white/95" strokeWidth={2.1} />
+      <div className="flex items-center gap-2.5 pl-0.5 pr-1">
+        <div className="relative flex h-[30px] w-[30px] items-center justify-center rounded-[8px] bg-accent">
+          <Feather size={14} className="text-white/95" strokeWidth={2.1} />
         </div>
         <div className="leading-none">
-          <div className="text-[13.5px] font-semibold tracking-wide text-ink">墨隐</div>
-          <div className="mt-[3px] text-[9px] font-medium uppercase tracking-[0.22em] text-muted">Inkwell</div>
+          <div className="text-[13px] font-medium tracking-wide text-ink">墨隐</div>
+          <div className="mt-[4px] text-[8.5px] font-medium uppercase tracking-[0.2em] text-muted/80">Inkwell</div>
         </div>
       </div>
 
-      <div className="h-6 w-px bg-line" />
+      <div className="h-5 w-px bg-line/70" />
 
       {/* 书名 */}
       <input
@@ -151,7 +152,7 @@ export function TopBar({
       {/* 模型 */}
       <button
         onClick={onOpenSettings}
-        className="group flex items-center gap-2 rounded-lg border border-line bg-surface px-2.5 py-1.5 text-left transition-colors hover:border-accent/45"
+        className="group flex items-center gap-2 rounded-md border border-line/80 bg-surface px-2.5 py-1.5 text-left transition-colors hover:border-line hover:bg-panel/40"
         title="模型接入设置"
       >
         <span className="relative flex h-1.5 w-1.5">
@@ -161,13 +162,13 @@ export function TopBar({
           {model.apiKey && <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-jade opacity-60" />}
         </span>
         <span className="flex flex-col leading-none">
-          <span className="text-[9px] font-semibold uppercase tracking-[0.14em] text-muted">model</span>
-          <span className="readout mt-0.5 max-w-[132px] truncate text-[11.5px] text-soft">{model.model || '未配置'}</span>
+          <span className="text-[8.5px] font-medium uppercase tracking-[0.12em] text-muted/80">model</span>
+          <span className="readout mt-1 max-w-[132px] truncate text-[11px] text-soft">{model.model || '未配置'}</span>
         </span>
       </button>
 
       {/* 系统读数 */}
-      <div className="hidden items-center divide-x divide-line rounded-lg border border-line bg-surface lg:flex">
+      <div className="hidden items-center divide-x divide-line/60 rounded-md border border-line/80 bg-surface xl:flex">
         <Meter
           label="CPU"
           value={`${Math.round(stats?.cpu.usage ?? 0)}%`}
@@ -195,7 +196,7 @@ export function TopBar({
         />
       </div>
 
-      <div className="flex items-center gap-0.5">
+      <div className="flex items-center gap-1">
         <button className="btn-icon" onClick={onSearch} title="全文检索（Ctrl + Shift + F）">
           <Search size={15} />
         </button>

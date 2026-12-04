@@ -53,6 +53,7 @@ export function CenterStage({
   const words = countWords(content)
 
   const settings = meta?.settings
+  const ui = useStore((s) => s.ui)
 
   const continueWrite = async () => {
     if (!meta || !currentId || busy) return
@@ -154,7 +155,7 @@ export function CenterStage({
   return (
     <main className="flex h-full min-w-0 flex-1 flex-col bg-paper">
       {/* 工具条 */}
-      <div className="flex h-11 shrink-0 items-center gap-2 border-b border-line bg-surface/70 px-3 backdrop-blur">
+      <div className="flex h-12 shrink-0 items-center gap-2.5 border-b border-line/70 bg-surface/60 px-5 backdrop-blur">
         <span className="cap">正文</span>
         <span className="readout text-[11px] text-muted">
           {idx >= 0 ? `第 ${idx + 1} 章` : '未选择'}
@@ -217,29 +218,25 @@ export function CenterStage({
 
       {/* 纸面 */}
       <div ref={scrollRef} className="scroll-thin flex-1 overflow-y-auto">
-        <div className="px-6 pb-24 pt-7">
+        <div className="px-8 pb-24 pt-9">
           <div
-            className="relative mx-auto max-w-[752px] rounded-[14px] border border-line bg-surface shadow-card"
-            style={{ minHeight: 'calc(100vh - 260px)' }}
+            className="relative mx-auto max-w-[700px] rounded-[10px] border border-line/80 bg-surface"
+            style={{ minHeight: 'calc(100vh - 280px)', boxShadow: '0 1px 2px rgba(52,42,30,0.03)' }}
           >
             {/* 页眉 */}
-            <div className="border-b border-line/70 px-14 pb-6 pt-12 text-center">
-              <div className="cap text-muted/80">第 {idx >= 0 ? idx + 1 : '—'} 章</div>
+            <div className="px-16 pb-7 pt-14 text-center">
+              <div className="cap text-muted/70">第 {idx >= 0 ? idx + 1 : '—'} 章</div>
               <input
                 value={chapterTitle}
                 onChange={(e) => setChapterTitle(e.target.value)}
                 placeholder="章节标题"
-                className="mt-2 w-full border-none bg-transparent text-center font-prose text-[23px] font-semibold tracking-[0.02em] text-ink outline-none placeholder:text-muted/40"
+                className="mt-2.5 w-full border-none bg-transparent text-center font-prose text-[22px] font-semibold tracking-[0.02em] text-ink outline-none placeholder:text-muted/40"
               />
-              <div className="mx-auto mt-4 flex items-center justify-center gap-2">
-                <span className="h-px w-8 bg-line" />
-                <span className="text-[10px] tracking-[0.3em] text-muted">INKWELL</span>
-                <span className="h-px w-8 bg-line" />
-              </div>
+              <div className="mx-auto mt-6 h-px w-10 bg-line" />
             </div>
 
             {/* 正文 */}
-            <div className="px-14 pb-16 pt-9">
+            <div className="px-16 pb-16 pt-10">
               <ProseEditor
                 ref={editorRef}
                 docId={currentId ?? 'none'}
@@ -248,10 +245,10 @@ export function CenterStage({
                 placeholder="在这里写下第一个句子，或让 AI 按左侧要领先铺一段……"
                 onChange={setContent}
                 onSelectionChange={setSelection}
-                fontFamily={settings?.fontFamily ?? 'sans'}
-                fontSize={settings?.fontSize ?? 19}
-                lineHeight={settings?.lineHeight ?? 2}
-                indent={settings?.indent ?? true}
+                fontFamily={ui.fontFamily}
+                fontSize={ui.fontSize}
+                lineHeight={ui.lineHeight}
+                indent={ui.indent}
                 scrollRef={scrollRef}
               />
             </div>
@@ -264,27 +261,26 @@ export function CenterStage({
             )}
           </div>
 
-          <div className="mx-auto mt-3 max-w-[752px] px-1 text-center text-[10.5px] leading-relaxed text-muted/70">
-            正文与草稿自动保存到 data/ · 点右下角「保存到正文」才会写入 {meta?.settings.textDir ?? '正文'}\ 目录
+          <div className="mx-auto mt-4 max-w-[700px] px-1 text-center text-[10.5px] leading-relaxed text-muted/60">
+            草稿自动保存 · 点「保存到正文」才写入 {meta?.settings.textDir ?? '正文'}\ 目录
           </div>
         </div>
       </div>
 
       {/* 底部操作条 */}
-      <div className="flex h-[52px] shrink-0 items-center gap-3 border-t border-line bg-surface/85 px-3 backdrop-blur">
-        <button className="btn btn-line h-8 border-jade/35 text-[12px] text-jade" onClick={onExtract}>
+      <div className="flex h-[56px] shrink-0 items-center gap-3 border-t border-line/70 bg-surface/80 px-5 backdrop-blur">
+        <button className="btn btn-line h-8 text-[12px] text-jade" onClick={onExtract}>
           <BrainCircuit size={13} /> 提取记忆
         </button>
-        <span className="hidden text-[10.5px] leading-tight text-muted md:block">
-          AI 先列候选条目 → 你逐条批改 → 再点「植入完成」合并进记忆大纲
+        <span className="hidden text-[10.5px] leading-tight text-muted/80 md:block">
+          AI 列候选 → 你批改 → 「植入完成」合并进记忆大纲
         </span>
 
         <div className="flex-1" />
 
-        <span className="hidden items-center gap-1 text-[10.5px] text-muted lg:flex">
-          <Type size={11} />
-          {settings?.fontFamily === 'serif' ? '宋体' : settings?.fontFamily === 'kai' ? '楷体' : '黑体'} ·{' '}
-          {settings?.fontSize ?? 19}px · {settings?.lineHeight ?? 2}x
+        <span className="hidden items-center gap-1 text-[10.5px] text-muted/60 lg:flex">
+          {ui.fontFamily === 'serif' ? '宋体' : ui.fontFamily === 'kai' ? '楷体' : '黑体'} · {ui.fontSize}px ·{' '}
+          {ui.lineHeight}x
         </span>
 
         <button

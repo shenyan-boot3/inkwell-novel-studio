@@ -9,18 +9,18 @@
 
 :root {
   /* 通道值给 Tailwind 做透明度修饰，完整色值给内联样式用 */
-  --c-paper-rgb: 244 239 228;
-  --c-surface-rgb: 252 250 245;
-  --c-panel-rgb: 239 232 217;
+  --c-paper-rgb: 246 242 234;
+  --c-surface-rgb: 252 250 246;
+  --c-panel-rgb: 240 234 223;
   --c-ink-rgb: 36 31 25;
-  --c-soft-rgb: 84 76 66;
-  --c-muted-rgb: 138 128 115;
-  --c-line-rgb: 227 218 200;
-  --c-accent-rgb: 191 95 60;
-  --c-accent-soft-rgb: 247 230 221;
-  --c-jade-rgb: 47 107 98;
-  --c-jade-soft-rgb: 224 236 232;
-  --c-gold-rgb: 166 124 46;
+  --c-soft-rgb: 82 74 64;
+  --c-muted-rgb: 141 131 119;
+  --c-line-rgb: 232 225 213;
+  --c-accent-rgb: 189 95 61;
+  --c-accent-soft-rgb: 247 232 224;
+  --c-jade-rgb: 46 104 96;
+  --c-jade-soft-rgb: 226 236 232;
+  --c-gold-rgb: 162 122 48;
 
   --c-paper: rgb(var(--c-paper-rgb));
   --c-surface: rgb(var(--c-surface-rgb));
@@ -77,8 +77,8 @@ body {
   color: var(--c-ink);
   background-color: var(--c-paper);
   background-image:
-    radial-gradient(1200px 600px at 12% -10%, rgba(191, 95, 60, 0.06), transparent 60%),
-    radial-gradient(900px 500px at 100% 0%, rgba(47, 107, 98, 0.05), transparent 55%);
+    radial-gradient(1400px 700px at 8% -12%, rgba(189, 95, 61, 0.045), transparent 62%),
+    radial-gradient(1000px 600px at 102% -6%, rgba(46, 104, 96, 0.04), transparent 58%);
   overflow: hidden;
 }
 
@@ -112,39 +112,39 @@ body {
 
 @layer components {
   .card {
-    @apply rounded-xl border border-line bg-surface;
-    box-shadow: 0 1px 2px rgba(var(--c-shadow), 0.04), 0 12px 28px -22px rgba(var(--c-shadow), 0.4);
+    @apply rounded-[10px] border border-line/80 bg-surface;
+    box-shadow: 0 1px 1px rgba(var(--c-shadow), 0.03);
   }
 
   .card-head {
-    @apply flex h-10 shrink-0 items-center gap-2 border-b border-line px-3;
+    @apply flex h-9 shrink-0 items-center gap-2 border-b border-line/40 px-3.5;
   }
 
   .cap {
-    @apply text-[10.5px] font-semibold uppercase tracking-[0.18em] text-muted;
+    @apply text-[10.5px] font-medium tracking-[0.06em] text-muted;
   }
 
   .btn {
-    @apply inline-flex select-none items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[12.5px] font-medium transition-all duration-150 disabled:cursor-not-allowed disabled:opacity-45;
+    @apply inline-flex select-none items-center justify-center gap-1.5 rounded-md px-2.5 py-1.5 text-[12.5px] font-medium transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-45;
   }
   .btn-ghost {
     @apply text-soft hover:bg-panel hover:text-ink;
   }
   .btn-line {
-    @apply border border-line bg-surface text-soft hover:border-accent/40 hover:text-ink;
+    @apply border border-line/80 bg-surface text-soft hover:border-line hover:bg-panel/60 hover:text-ink;
   }
   .btn-accent {
-    @apply bg-accent text-white shadow-sm hover:brightness-[1.06] active:brightness-95;
+    @apply bg-accent text-white hover:brightness-[1.05] active:brightness-95;
   }
   .btn-jade {
-    @apply bg-jade text-white shadow-sm hover:brightness-[1.08] active:brightness-95;
+    @apply bg-jade text-white hover:brightness-[1.07] active:brightness-95;
   }
   .btn-icon {
-    @apply inline-flex h-7 w-7 items-center justify-center rounded-md text-muted transition-colors hover:bg-panel hover:text-ink;
+    @apply inline-flex h-8 w-8 items-center justify-center rounded-md text-muted transition-colors hover:bg-panel hover:text-ink;
   }
 
   .field {
-    @apply w-full rounded-lg border border-line bg-surface px-2.5 py-1.5 text-[13px] text-ink outline-none transition-colors placeholder:text-muted/70 focus:border-accent/60;
+    @apply w-full rounded-md border border-line/90 bg-surface px-2.5 py-1.5 text-[13px] text-ink outline-none transition-colors placeholder:text-muted/70 focus:border-accent/55;
   }
 
   .tag {

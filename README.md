@@ -184,9 +184,10 @@ node tools/mock-model.mjs          # 监听 127.0.0.1:8790/v1
 
 ## 设计说明
 
-- **色板**：暖纸 `#F4EFE4` / 赤陶 `#BF5F3C` / 墨青 `#2F6B62` / 赭金 `#A67C2E`，深色模式一套独立通道值。整套色值、圆角、字距、间距均为本项目自定，不复制任何既有产品的视觉资产。
-- **排版**：正文按中文长文的阅读习惯处理 —— 首行缩进两字、两端对齐、行距 2.0、每段不超过一屏宽，追求「像在读书，不像在填表」。
-- **动效**：只有三处 —— 弹窗淡入、AI 续写时的光标呼吸、卡片 hover。其余一律不动。
+- **默认浅色**：新装用户打开就是暖纸白底，深色要自己切。主题与字号、行距、字体这些**排版偏好存在浏览器 localStorage**，不进项目数据 —— 换书、换项目都不会被别人的设置覆盖。
+- **色板**：暖纸 `#F6F2EA` / 赤陶 `#BD5F3D` / 墨青 `#2E6860` / 赭金 `#A27A30`，深色模式一套独立通道值。整套色值、圆角、字距、间距均为本项目自定，不复制任何既有产品的视觉资产。
+- **排版**：正文按中文长文的阅读习惯处理 —— 首行缩进两字、两端对齐、行距 2.05、每行约 30 字，追求「像在读书，不像在填表」。
+- **克制**：卡片只用一根极淡的线分隔，不用重阴影、不用大面积强调色、不给每个区块配图标；动效只有弹窗淡入与续写光标两处。
 - **无障碍**：所有图标按钮都带 `title`，正文与表单在深色模式下对比度均 ≥ 4.5:1。
 
 ## 目录结构
@@ -236,25 +237,31 @@ inkwell-novel-studio/
 
 ## 推送到 GitHub
 
+### 方式一：网页上传（不用命令行）
+
+1. 打开 <https://github.com/new>，Repository name 填 `inkwell-novel-studio`，选 **Public**，**不要**勾 Add README / .gitignore / license，点 **Create repository**。
+2. 在新仓库页点 **uploading an existing file**（或 Add file → Upload files）。
+3. 把本地 `inkwell-upload/` 里的**所有内容**拖进上传框（这个目录已经剔除了 `node_modules`、`dist`、`data`、`正文`、`导出`，只剩 50 来个源文件）。
+4. 等进度条走完，底部 Commit changes 填 `init: 墨隐 Inkwell`，点 **Commit changes**。
+5. 想改简介：仓库页右上 **⚙ About** → Description 粘贴文案 → 再加 Topics：`novel` `writing` `ai` `deepseek` `react` `vite` `express` → Save changes。
+
+以后改动：同样 Add file → Upload files，拖入改动过的文件即可覆盖（GitHub 会生成新 commit）。
+
+> 拖拽时如果少了 `.gitignore`、`.gitattributes` 这类点文件，先在资源管理器里打开「显示隐藏的项目」再拖。
+
+### 方式二：命令行
+
 ```bash
-# 1. 在项目目录初始化仓库
 cd ai-novel-studio
 git init
 git add .
 git commit -m "feat: 墨隐 Inkwell v1.0 — AI 小说共写工作台"
-
-# 2. 在 GitHub 上新建空仓库（不要勾 README / .gitignore）
 git branch -M main
 git remote add origin https://github.com/<your-name>/inkwell-novel-studio.git
 git push -u origin main
 ```
 
-SSH：
-
-```bash
-git remote add origin git@github.com:<your-name>/inkwell-novel-studio.git
-git push -u origin main
-```
+SSH：`git remote add origin git@github.com:<your-name>/inkwell-novel-studio.git`
 
 推送前自查：
 

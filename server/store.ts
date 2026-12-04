@@ -21,7 +21,8 @@ export function countWords(text: string): number {
 export async function readMeta(): Promise<ProjectMeta> {
   await ensureDirs()
   try {
-    const raw = await fs.readFile(META_FILE, 'utf8')
+    // 允许手改过的 project.json 带 UTF-8 BOM（记事本 / PowerShell 常见）
+    const raw = (await fs.readFile(META_FILE, 'utf8')).replace(/^\uFEFF/, '')
     const parsed = JSON.parse(raw) as Partial<ProjectMeta>
     return {
       ...DEFAULT_META,
@@ -47,7 +48,7 @@ const chapterFile = (id: string) => path.join(CHAPTERS_DIR, `${id}.json`)
 
 export async function readChapter(id: string): Promise<{ id: string; title: string; content: string }> {
   try {
-    const raw = await fs.readFile(chapterFile(id), 'utf8')
+    const raw = (await fs.readFile(chapterFile(id), 'utf8')).replace(/^\uFEFF/, '')
     const parsed = JSON.parse(raw)
     return { id, title: parsed.title ?? '', content: parsed.content ?? '' }
   } catch {

@@ -31,6 +31,8 @@ const PRESETS = [
 export function SettingsModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const model = useStore((s) => s.model)
   const setModel = useStore((s) => s.setModel)
+  const ui = useStore((s) => s.ui)
+  const setUi = useStore((s) => s.setUi)
   const meta = useStore((s) => s.meta)
   const patchMeta = useStore((s) => s.patchMeta)
   const notify = useStore((s) => s.notify)
@@ -190,13 +192,13 @@ export function SettingsModal({ open, onClose }: { open: boolean; onClose: () =>
             ).map(([key, label, desc]) => (
               <button
                 key={key}
-                onClick={() => s && patchMeta({ settings: { ...s, fontFamily: key } })}
-                className={`rounded-lg border px-2.5 py-2 text-left transition-colors ${
-                  s?.fontFamily === key ? 'border-accent/60 bg-accent-soft/50' : 'border-line hover:border-accent/30'
+                onClick={() => setUi({ fontFamily: key })}
+                className={`rounded-lg border px-3 py-2.5 text-left transition-colors ${
+                  ui.fontFamily === key ? 'border-accent/55 bg-accent-soft/45' : 'border-line/80 hover:border-line'
                 }`}
               >
                 <div
-                  className="text-[13px] text-ink"
+                  className="text-[13.5px] text-ink"
                   style={{
                     fontFamily:
                       key === 'serif'
@@ -208,40 +210,36 @@ export function SettingsModal({ open, onClose }: { open: boolean; onClose: () =>
                 >
                   {label}
                 </div>
-                <div className="mt-0.5 text-[10px] text-muted">{desc}</div>
+                <div className="mt-1 text-[10px] leading-relaxed text-muted">{desc}</div>
               </button>
             ))}
           </div>
 
           <div className="grid grid-cols-3 gap-4">
-            <Field label="字号" hint={`${s?.fontSize ?? 19}px`}>
+            <Field label="字号" hint={`${ui.fontSize}px`}>
               <input
                 type="range"
                 min={15}
                 max={26}
                 step={1}
-                value={s?.fontSize ?? 19}
-                onChange={(e) => s && patchMeta({ settings: { ...s, fontSize: Number(e.target.value) } })}
+                value={ui.fontSize}
+                onChange={(e) => setUi({ fontSize: Number(e.target.value) })}
                 className="w-full"
               />
             </Field>
-            <Field label="行距" hint={`${s?.lineHeight ?? 2}x`}>
+            <Field label="行距" hint={`${ui.lineHeight}x`}>
               <input
                 type="range"
                 min={1.6}
                 max={2.6}
                 step={0.05}
-                value={s?.lineHeight ?? 2}
-                onChange={(e) => s && patchMeta({ settings: { ...s, lineHeight: Number(e.target.value) } })}
+                value={ui.lineHeight}
+                onChange={(e) => setUi({ lineHeight: Number(e.target.value) })}
                 className="w-full"
               />
             </Field>
             <div className="flex items-end pb-1">
-              <Toggle
-                checked={s?.indent ?? true}
-                onChange={(v) => s && patchMeta({ settings: { ...s, indent: v } })}
-                label="首行缩进"
-              />
+              <Toggle checked={ui.indent} onChange={(v) => setUi({ indent: v })} label="首行缩进" />
             </div>
           </div>
         </section>
