@@ -1,15 +1,49 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import crypto from 'node:crypto'
-import { CHAPTERS_DIR, DATA_DIR, DEFAULT_TEXT_DIR, META_FILE, ROOT } from './paths.js'
-import { DEFAULT_META, type ChapterMeta, type ProjectMeta } from './types.js'
+import { DATA_DIR, DEFAULT_TEXT_DIR, ROOT } from './paths.js'
+import { DEFAULT_META, type ChapterMeta, type ProjectMeta, type ProjectSummary, type Workspace } from './types.js'
+import { buildFramework, type FrameworkInput } from './framework.js'
 
 export const uid = () => crypto.randomBytes(6).toString('hex')
 
-export async function ensureDirs() {
-  await fs.mkdir(DATA_DIR, { recursive: true })
-  await fs.mkdir(CHAPTERS_DIR, { recursive: true })
+/** 所有书都放在 data/projects/<id>/ 下，一本一个目录：project.json + chapters/ */
+export const PROJECTS_DIR = path.join(DATA_DIR, 'projects')
+const WORKSPACE_FILE = path.join(DATA_DIR, 'workspace.json')
+
+/** 旧版单项目布局：首次启动时会被搬进 projects/，原文件保留不删 */
+const LEGACY_META_FILE = path.join(DATA_DIR, 'project.json')
+const LEGACY_CHAPTERS_DIR = path.join(DATA_DIR, 'chapters')
+
+let activeIdCache: string | null = null
+let workspacePromise: Promise<Workspace> | null = null
+/** 工作区对象在进程内只保留一份，所有书架变更都改它再落盘，避免互相覆盖 */
+let wsCache: Workspace | null = null
+
+/* ------------------------------------------------------------------ */
+/* 基础读写                                                            */
+/* ------------------------------------------------------------------ */
+
+async function readJson<T>(file: string): Promise<T | null> {
+  try {
+    const raw = (await fs.readFile(file, 'utf8')).replace(/^\uFEFF/, '')
+    return JSON.parse(raw) as T
+  } catch {
+    return null
+  }
 }
+
+async function writeJson(file: string, data: unknown) {
+  await fs.mkdir(path.dirname(file), { recursive: true })
+  await fs.writeFile(file, JSON.stringify(data, null, 2), 'utf8')
+}
+
+export function projectDir(id: string) {
+  return path.join(PROJECTS_DIR, id)
+}
+
+const metaFileOf = (id: string) => path.join(projectDir(id), 'project.json')
+const chaptersDirOf = (id: string) => path.join(projectDir(id), 'chapters')
 
 export function countWords(text: string): number {
   if (!text) return 0
@@ -18,80 +52,331 @@ export function countWords(text: string): number {
   return cjk + latin
 }
 
-export async function readMeta(): Promise<ProjectMeta> {
-  await ensureDirs()
-  try {
-    // 允许手改过的 project.json 带 UTF-8 BOM（记事本 / PowerShell 常见）
-    const raw = (await fs.readFile(META_FILE, 'utf8')).replace(/^\uFEFF/, '')
-    const parsed = JSON.parse(raw) as Partial<ProjectMeta>
-    return {
-      ...DEFAULT_META,
-      ...parsed,
-      memory: parsed.memory ?? [],
-      atlas: { places: parsed.atlas?.places ?? [], characters: parsed.atlas?.characters ?? [] },
-      chapters: parsed.chapters ?? [],
-      skills: parsed.skills ?? [],
-      settings: { ...DEFAULT_META.settings, ...(parsed.settings ?? {}) },
-    }
-  } catch {
-    return { ...DEFAULT_META }
+function normalizeMeta(parsed: Partial<ProjectMeta> | null | undefined): ProjectMeta {
+  const p = parsed ?? {}
+  return {
+    ...DEFAULT_META,
+    ...p,
+    genre: p.genre ?? '',
+    template: p.template ?? 'blank',
+    pov: p.pov ?? DEFAULT_META.pov,
+    tone: p.tone ?? '',
+    memory: p.memory ?? [],
+    atlas: { places: p.atlas?.places ?? [], characters: p.atlas?.characters ?? [] },
+    chapters: p.chapters ?? [],
+    skills: p.skills ?? [],
+    settings: { ...DEFAULT_META.settings, ...(p.settings ?? {}) },
   }
+}
+
+async function readMetaFile(id: string): Promise<ProjectMeta | null> {
+  const parsed = await readJson<Partial<ProjectMeta>>(metaFileOf(id))
+  return parsed ? normalizeMeta(parsed) : null
+}
+
+function summaryFromMeta(id: string, meta: ProjectMeta): ProjectSummary {
+  return {
+    id,
+    title: meta.title,
+    subtitle: meta.subtitle,
+    genre: meta.genre ?? '',
+    template: meta.template ?? 'blank',
+    chapters: meta.chapters.length,
+    words: meta.chapters.reduce((n, c) => n + (c.words || 0), 0),
+    targetWords: meta.settings.targetWords ?? 0,
+    createdAt: meta.chapters[0]?.createdAt ?? meta.updatedAt,
+    updatedAt: meta.updatedAt,
+  }
+}
+
+async function readWorkspaceFile(): Promise<Workspace> {
+  const ws = await readJson<Workspace>(WORKSPACE_FILE)
+  if (!ws || !Array.isArray(ws.projects)) return { activeId: '', projects: [] }
+  return { activeId: ws.activeId ?? '', projects: ws.projects }
+}
+
+async function writeWorkspaceFile(ws: Workspace) {
+  await writeJson(WORKSPACE_FILE, ws)
+}
+
+async function syncSummary(id: string, meta: ProjectMeta) {
+  const ws = await ensureWorkspace()
+  const entry = ws.projects.find((p) => p.id === id)
+  if (entry) Object.assign(entry, summaryFromMeta(id, meta))
+  else ws.projects.push(summaryFromMeta(id, meta))
+  await writeWorkspaceFile(ws)
+}
+
+/* ------------------------------------------------------------------ */
+/* 工作区：多本书                                                      */
+/* ------------------------------------------------------------------ */
+
+async function buildWorkspace(): Promise<Workspace> {
+  await fs.mkdir(PROJECTS_DIR, { recursive: true })
+  const ws = await readWorkspaceFile()
+  let changed = false
+
+  const dirsNow = async () =>
+    (await fs.readdir(PROJECTS_DIR, { withFileTypes: true }))
+      .filter((d) => d.isDirectory())
+      .map((d) => d.name)
+
+  let dirs = await dirsNow()
+
+  // 1. 旧版单项目 → 搬进 projects/p-main/（旧文件原样保留，方便回退）
+  if (ws.projects.length === 0 && dirs.length === 0) {
+    const legacy = await readJson<Partial<ProjectMeta>>(LEGACY_META_FILE)
+    if (legacy) {
+      const id = 'p-main'
+      const meta = normalizeMeta(legacy)
+      await fs.mkdir(chaptersDirOf(id), { recursive: true })
+      await writeJson(metaFileOf(id), meta)
+      try {
+        const files = await fs.readdir(LEGACY_CHAPTERS_DIR)
+        for (const f of files) {
+          if (!f.endsWith('.json')) continue
+          await fs.copyFile(path.join(LEGACY_CHAPTERS_DIR, f), path.join(chaptersDirOf(id), f))
+        }
+      } catch {
+        /* 旧目录不存在就算了 */
+      }
+      ws.projects.push(summaryFromMeta(id, meta))
+      ws.activeId = id
+      changed = true
+      dirs = await dirsNow()
+    }
+  }
+
+  // 2. 目录里有、索引里没有的书，补进书架
+  for (const id of dirs) {
+    const meta = await readMetaFile(id)
+    if (!meta) continue
+    const existing = ws.projects.find((p) => p.id === id)
+    if (!existing) {
+      ws.projects.push(summaryFromMeta(id, meta))
+      changed = true
+    } else {
+      const fresh = summaryFromMeta(id, meta)
+      if (
+        fresh.words !== existing.words ||
+        fresh.chapters !== existing.chapters ||
+        fresh.title !== existing.title ||
+        fresh.targetWords !== existing.targetWords
+      ) {
+        Object.assign(existing, fresh)
+        changed = true
+      }
+    }
+  }
+
+  // 3. 目录已经不在的条目清掉
+  const before = ws.projects.length
+  ws.projects = ws.projects.filter((p) => dirs.includes(p.id))
+  if (ws.projects.length !== before) changed = true
+
+  // 4. 全新安装：给一本空白骨架书，界面不至于空着
+  if (ws.projects.length === 0) {
+    const created = await createProjectInternal({ title: '未命名长篇', template: 'blank', volumes: 1, chaptersPerVolume: 3, wordsPerChapter: 3000, targetWords: 9000 })
+    ws.projects.push(created.summary)
+    ws.activeId = created.id
+    changed = true
+  }
+
+  if (!ws.projects.some((p) => p.id === ws.activeId)) {
+    ws.activeId = ws.projects[0].id
+    changed = true
+  }
+
+  if (changed) await writeWorkspaceFile(ws)
+  activeIdCache = ws.activeId
+  wsCache = ws
+  return ws
+}
+
+export async function ensureWorkspace(): Promise<Workspace> {
+  if (wsCache) return wsCache
+  if (!workspacePromise) {
+    workspacePromise = buildWorkspace().catch((err) => {
+      workspacePromise = null
+      throw err
+    })
+  }
+  return workspacePromise
+}
+
+export async function getActiveId(): Promise<string> {
+  if (activeIdCache) return activeIdCache
+  const ws = await ensureWorkspace()
+  return ws.activeId
+}
+
+/** 当前书的目录。所有章节读写都从这里出发。 */
+export async function activePaths() {
+  const id = await getActiveId()
+  const dir = projectDir(id)
+  const chaptersDir = chaptersDirOf(id)
+  await fs.mkdir(chaptersDir, { recursive: true })
+  return { id, dir, metaFile: metaFileOf(id), chaptersDir }
+}
+
+export async function listProjects(): Promise<Workspace> {
+  return ensureWorkspace()
+}
+
+export async function createProject(input: FrameworkInput) {
+  const ws = await ensureWorkspace()
+  const created = await createProjectInternal(input)
+  ws.projects.push(created.summary)
+  ws.activeId = created.id
+  await writeWorkspaceFile(ws)
+  activeIdCache = created.id
+  return { id: created.id, meta: created.meta, activeId: created.id, projects: ws.projects }
+}
+
+async function createProjectInternal(input: FrameworkInput) {
+  const id = uid()
+  const fw = buildFramework(input)
+  const now = Date.now()
+  const chaptersDir = chaptersDirOf(id)
+  await fs.mkdir(chaptersDir, { recursive: true })
+
+  const meta: ProjectMeta = {
+    ...DEFAULT_META,
+    title: fw.title,
+    subtitle: fw.subtitle,
+    premise: fw.premise,
+    genre: fw.genre,
+    template: fw.template,
+    pov: fw.pov,
+    tone: fw.tone,
+    nextOutline: '',
+    memory: fw.memory.map((slot) => ({ ...slot, id: uid(), updatedAt: now })),
+    atlas: { places: [], characters: fw.characters.map((slot) => ({ ...slot, id: uid() })) },
+    chapters: [],
+    skills: [],
+    settings: {
+      ...DEFAULT_META.settings,
+      targetWords: fw.targetWords,
+      wordsPerChapter: fw.wordsPerChapter,
+    },
+    updatedAt: now,
+  }
+
+  for (const chapter of fw.chapters) {
+    const cid = uid()
+    await writeJson(path.join(chaptersDir, `${cid}.json`), {
+      id: cid,
+      title: chapter.title,
+      volume: chapter.volume,
+      content: '',
+      updatedAt: now,
+    })
+    meta.chapters.push({
+      id: cid,
+      title: chapter.title,
+      volume: chapter.volume,
+      words: 0,
+      createdAt: now,
+      updatedAt: now,
+    })
+  }
+
+  await writeJson(metaFileOf(id), meta)
+  return { id, meta, summary: summaryFromMeta(id, meta) }
+}
+
+export async function activateProject(id: string) {
+  const ws = await ensureWorkspace()
+  if (!ws.projects.some((p) => p.id === id)) throw new Error('书架上没有这部小说')
+  ws.activeId = id
+  await writeWorkspaceFile(ws)
+  activeIdCache = id
+  const meta = await readMeta()
+  return { activeId: id, meta, projects: ws.projects }
+}
+
+export async function deleteProject(id: string) {
+  const ws = await ensureWorkspace()
+  if (ws.projects.length <= 1) throw new Error('至少保留一部小说')
+  ws.projects = ws.projects.filter((p) => p.id !== id)
+  await fs.rm(projectDir(id), { recursive: true, force: true })
+  if (ws.activeId === id) ws.activeId = ws.projects[0].id
+  await writeWorkspaceFile(ws)
+  activeIdCache = ws.activeId
+  return { activeId: ws.activeId, projects: ws.projects, meta: await readMeta() }
+}
+
+/* ------------------------------------------------------------------ */
+/* 当前书的读写                                                        */
+/* ------------------------------------------------------------------ */
+
+export async function ensureDirs() {
+  await fs.mkdir(DATA_DIR, { recursive: true })
+  await activePaths()
+}
+
+export async function readMeta(): Promise<ProjectMeta> {
+  const { id } = await activePaths()
+  const meta = await readMetaFile(id)
+  return meta ?? { ...DEFAULT_META }
 }
 
 export async function writeMeta(meta: ProjectMeta): Promise<ProjectMeta> {
-  await ensureDirs()
+  const { id, metaFile } = await activePaths()
   const next = { ...meta, updatedAt: Date.now() }
-  await fs.writeFile(META_FILE, JSON.stringify(next, null, 2), 'utf8')
+  await writeJson(metaFile, next)
+  await syncSummary(id, next)
   return next
 }
 
-const chapterFile = (id: string) => path.join(CHAPTERS_DIR, `${id}.json`)
+const chapterFile = (chaptersDir: string, id: string) => path.join(chaptersDir, `${id}.json`)
 
 export async function readChapter(id: string): Promise<{ id: string; title: string; content: string }> {
-  try {
-    const raw = (await fs.readFile(chapterFile(id), 'utf8')).replace(/^\uFEFF/, '')
-    const parsed = JSON.parse(raw)
-    return { id, title: parsed.title ?? '', content: parsed.content ?? '' }
-  } catch {
-    const meta = await readMeta()
-    const found = meta.chapters.find((c) => c.id === id)
-    return { id, title: found?.title ?? '未命名', content: '' }
-  }
+  const { chaptersDir } = await activePaths()
+  const parsed = await readJson<{ title?: string; content?: string }>(chapterFile(chaptersDir, id))
+  if (parsed) return { id, title: parsed.title ?? '', content: parsed.content ?? '' }
+  const meta = await readMeta()
+  const found = meta.chapters.find((c) => c.id === id)
+  return { id, title: found?.title ?? '未命名', content: '' }
 }
 
 export async function writeChapter(id: string, patch: { title?: string; content?: string }) {
+  const { chaptersDir } = await activePaths()
   const current = await readChapter(id)
+  const meta = await readMeta()
+  const existing = meta.chapters.find((c) => c.id === id)
   const next = {
     id,
     title: patch.title ?? current.title,
+    volume: existing?.volume,
     content: patch.content ?? current.content,
     updatedAt: Date.now(),
   }
-  await ensureDirs()
-  await fs.writeFile(chapterFile(id), JSON.stringify(next, null, 2), 'utf8')
+  await writeJson(chapterFile(chaptersDir, id), next)
 
-  const meta = await readMeta()
-  const idx = meta.chapters.findIndex((c) => c.id === id)
   const row: ChapterMeta = {
     id,
     title: next.title,
+    volume: next.volume,
     words: countWords(next.content),
-    createdAt: idx >= 0 ? meta.chapters[idx].createdAt : next.updatedAt,
+    createdAt: existing?.createdAt ?? next.updatedAt,
     updatedAt: next.updatedAt,
   }
+  const idx = meta.chapters.findIndex((c) => c.id === id)
   if (idx >= 0) meta.chapters[idx] = row
   else meta.chapters.push(row)
   await writeMeta(meta)
   return row
 }
 
-export async function createChapter(title: string, afterId?: string) {
+export async function createChapter(title: string, afterId?: string, volume?: string) {
+  const { chaptersDir } = await activePaths()
   const meta = await readMeta()
   const id = uid()
   const now = Date.now()
-  await ensureDirs()
-  await fs.writeFile(chapterFile(id), JSON.stringify({ id, title, content: '', updatedAt: now }, null, 2), 'utf8')
-  const row: ChapterMeta = { id, title, words: 0, createdAt: now, updatedAt: now }
+  const fallbackVolume = volume ?? meta.chapters[meta.chapters.length - 1]?.volume
+  await writeJson(chapterFile(chaptersDir, id), { id, title, volume: fallbackVolume, content: '', updatedAt: now })
+  const row: ChapterMeta = { id, title, volume: fallbackVolume, words: 0, createdAt: now, updatedAt: now }
   const at = afterId ? meta.chapters.findIndex((c) => c.id === afterId) : -1
   if (at >= 0) meta.chapters.splice(at + 1, 0, row)
   else meta.chapters.push(row)
@@ -100,10 +385,11 @@ export async function createChapter(title: string, afterId?: string) {
 }
 
 export async function deleteChapter(id: string) {
+  const { chaptersDir } = await activePaths()
   const meta = await readMeta()
   meta.chapters = meta.chapters.filter((c) => c.id !== id)
   await writeMeta(meta)
-  await fs.rm(chapterFile(id), { force: true })
+  await fs.rm(chapterFile(chaptersDir, id), { force: true })
   return meta.chapters
 }
 
@@ -117,6 +403,10 @@ export async function moveChapter(id: string, dir: 'up' | 'down') {
   await writeMeta(meta)
   return meta.chapters
 }
+
+/* ------------------------------------------------------------------ */
+/* 导出到 正文/                                                        */
+/* ------------------------------------------------------------------ */
 
 export function resolveTextDir(textDir?: string) {
   const rel = (textDir || DEFAULT_TEXT_DIR).trim() || DEFAULT_TEXT_DIR

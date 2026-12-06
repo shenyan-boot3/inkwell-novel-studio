@@ -377,6 +377,30 @@ export function SettingsModal({ open, onClose }: { open: boolean; onClose: () =>
             />
           </Field>
           <div className="grid grid-cols-2 gap-3">
+            <Field label="全书目标字数" hint="左栏与框架面板按它算进度">
+              <input
+                type="number"
+                min={0}
+                step={1000}
+                className="field readout"
+                value={s?.targetWords ?? 0}
+                onChange={(e) => s && patchMeta({ settings: { ...s, targetWords: Math.max(0, Number(e.target.value) || 0) } })}
+              />
+            </Field>
+            <Field label="每章目标字数" hint="续写默认按这个长度铺">
+              <input
+                type="number"
+                min={200}
+                step={100}
+                className="field readout"
+                value={s?.wordsPerChapter ?? 3000}
+                onChange={(e) =>
+                  s && patchMeta({ settings: { ...s, wordsPerChapter: Math.max(200, Number(e.target.value) || 200) } })
+                }
+              />
+            </Field>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
             <Field label="正文目录" hint="相对仓库根目录或绝对路径">
               <input
                 className="field font-mono text-[12px]"
@@ -399,15 +423,16 @@ export function SettingsModal({ open, onClose }: { open: boolean; onClose: () =>
         </section>
 
         <div className="rounded-lg border border-line bg-panel/50 p-3 text-[11px] leading-relaxed text-muted">
-          数据都在这台机器上：草稿在 <code className="readout">data/chapters/</code>，项目设定在{' '}
-          <code className="readout">data/project.json</code>，点「保存到正文」才写出到{' '}
-          <code className="readout">{meta?.settings.textDir || '正文'}\</code>。API Key 不上传、不落盘到仓库。
+          数据都在这台机器上：每本书一个目录 <code className="readout">data/projects/&lt;id&gt;/</code>（草稿在{' '}
+          <code className="readout">chapters/</code>，设定在 <code className="readout">project.json</code>），书架索引在{' '}
+          <code className="readout">data/workspace.json</code>。点「保存到正文」才写出到{' '}
+          <code className="readout">{meta?.settings.textDir || '正文'}\</code>。API Key 只存在浏览器 localStorage，不落盘、不进仓库。
         </div>
 
         <div className="flex items-center justify-between rounded-lg border border-dashed border-line px-3 py-2">
           <div>
             <div className="text-[12px] font-medium text-soft">示例项目</div>
-            <div className="text-[10.5px] text-muted">载入《雾港手记》三章样本，看看成品长什么样（会覆盖当前数据）</div>
+            <div className="text-[10.5px] text-muted">把《雾港手记》三章样本载入当前这本书，看看成品长什么样（会覆盖当前数据）</div>
           </div>
           <button
             className="btn btn-line h-7 text-[11.5px]"

@@ -5,16 +5,22 @@ import path from 'node:path'
 import fs from 'node:fs'
 import { ROOT } from './paths.js'
 import {
+  activateProject,
   createChapter,
+  createProject,
   deleteChapter,
+  deleteProject,
+  ensureWorkspace,
   exportAll,
   exportChapter,
+  listProjects,
   moveChapter,
   readChapter,
   readMeta,
   writeChapter,
   writeMeta,
 } from './store.js'
+import { previewFramework } from './framework.js'
 import { registerAiRoutes } from './ai.js'
 import { systemStats } from './system.js'
 import { seedDemo } from './demo.js'
@@ -28,13 +34,61 @@ const PORT = Number(process.env.PORT || process.env.INKWELL_PORT || 8788)
 // 国内机器上 GitHub / 部分网关要走本机代理，先接管 fetch 的出网路径
 await setupProxy()
 
+// 首次启动：把旧版单项目数据搬进 data/projects/，并确保书架里有书
+await ensureWorkspace()
+
 app.use(cors())
 app.use(express.json({ limit: '8mb' }))
 
-/* ---------------- 项目 ---------------- */
+/* ---------------- 书架：多本小说 ---------------- */
+app.get('/api/projects', async (_req, res) => {
+  try {
+    const ws = await listProjects()
+    res.json(ws)
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message })
+  }
+})
+
+app.post('/api/projects', async (req, res) => {
+  try {
+    const result = await createProject(req.body ?? {})
+    res.json(result)
+  } catch (err) {
+    res.status(400).json({ error: (err as Error).message })
+  }
+})
+
+// 只预览框架，不落盘：向导最后一步用它画目录树
+app.post('/api/projects/preview', (req, res) => {
+  try {
+    res.json(previewFramework(req.body ?? {}))
+  } catch (err) {
+    res.status(400).json({ error: (err as Error).message })
+  }
+})
+
+app.post('/api/projects/:id/activate', async (req, res) => {
+  try {
+    res.json(await activateProject(req.params.id))
+  } catch (err) {
+    res.status(400).json({ error: (err as Error).message })
+  }
+})
+
+app.delete('/api/projects/:id', async (req, res) => {
+  try {
+    res.json(await deleteProject(req.params.id))
+  } catch (err) {
+    res.status(400).json({ error: (err as Error).message })
+  }
+})
+
+/* ---------------- 当前书 ---------------- */
 app.get('/api/project', async (_req, res) => {
   const meta = await readMeta()
-  res.json({ meta, root: ROOT })
+  const ws = await listProjects()
+  res.json({ meta, root: ROOT, activeId: ws.activeId, projects: ws.projects })
 })
 
 app.put('/api/project', async (req, res) => {
@@ -63,8 +117,8 @@ app.put('/api/chapters/:id', async (req, res) => {
 })
 
 app.post('/api/chapters', async (req, res) => {
-  const { title = '新章节', afterId } = req.body ?? {}
-  res.json(await createChapter(title, afterId))
+  const { title = '新章节', afterId, volume } = req.body ?? {}
+  res.json(await createChapter(title, afterId, volume))
 })
 
 app.delete('/api/chapters/:id', async (req, res) => {

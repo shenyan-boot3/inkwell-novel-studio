@@ -6,9 +6,11 @@ import { useStore } from './lib/store'
 import type { AtlasCharacter, AtlasPlace, MemoryEntry } from './lib/types'
 import { AtlasModal, type AtlasDraft } from './components/AtlasModal'
 import { CenterStage } from './components/CenterStage'
+import { FrameworkModal } from './components/FrameworkModal'
 import { ContinuityModal, SearchModal, StatsModal } from './components/InsightModals'
 import { LeftRail } from './components/LeftRail'
 import { MemoryEditModal, MemoryIngestModal } from './components/MemoryModals'
+import { NewNovelWizard } from './components/NewNovelWizard'
 import { RightRail } from './components/RightRail'
 import { SettingsModal } from './components/SettingsModal'
 import { TopBar } from './components/TopBar'
@@ -20,6 +22,7 @@ export default function App() {
   const ready = useStore((s) => s.ready)
   const fatal = useStore((s) => s.fatal)
   const meta = useStore((s) => s.meta)
+  const activeId = useStore((s) => s.activeId)
   const boot = useStore((s) => s.boot)
   const notify = useStore((s) => s.notify)
   const toast = useStore((s) => s.toast)
@@ -36,6 +39,8 @@ export default function App() {
   const [checkOpen, setCheckOpen] = useState(false)
   const [statsOpen, setStatsOpen] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
+  const [frameworkOpen, setFrameworkOpen] = useState(false)
+  const [newNovelOpen, setNewNovelOpen] = useState(false)
   const [rightOpen, setRightOpen] = useState(true)
   const [memoryEdit, setMemoryEdit] = useState<MemoryEntry | null>(null)
   const [atlasDraft, setAtlasDraft] = useState<AtlasDraft | null>(null)
@@ -60,17 +65,26 @@ export default function App() {
     if (meta.chapters.length === 0) void addChapter('第一章 未命名')
   }, [ready, meta, fatal, addChapter])
 
-  // 快捷键：Ctrl/⌘ + Shift + F 全文检索
+  // 快捷键：Ctrl/⌘ + Shift + F 全文检索；Ctrl/⌘ + N 新建小说
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'f') {
         e.preventDefault()
         setSearchOpen(true)
       }
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'n') {
+        e.preventDefault()
+        setNewNovelOpen(true)
+      }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [])
+
+  // 翻到另一本书时，旧书的框架面板不该继续开着
+  useEffect(() => {
+    setFrameworkOpen(false)
+  }, [activeId])
 
   const suggestOutline = async () => {
     if (!meta) return
@@ -154,10 +168,11 @@ export default function App() {
   }
 
   return (
-    <div className="flex h-screen flex-col">
+    <div key={activeId ?? 'boot'} className="page-turn flex h-screen flex-col">
       <TopBar
         onOpenSettings={() => setSettingsOpen(true)}
         onSearch={() => setSearchOpen(true)}
+        onNewNovel={() => setNewNovelOpen(true)}
         rightOpen={rightOpen}
         onToggleRight={() => setRightOpen((v) => !v)}
       />
@@ -170,6 +185,7 @@ export default function App() {
           }
           onSuggestOutline={suggestOutline}
           onStats={() => setStatsOpen(true)}
+          onFramework={() => setFrameworkOpen(true)}
           outlineBusy={outlineBusy}
         />
 
@@ -204,6 +220,12 @@ export default function App() {
       <AtlasModal draft={atlasDraft} onClose={() => setAtlasDraft(null)} onSave={saveAtlas} />
       <ContinuityModal open={checkOpen} onClose={() => setCheckOpen(false)} />
       <StatsModal open={statsOpen} onClose={() => setStatsOpen(false)} />
+      <FrameworkModal
+        open={frameworkOpen}
+        onClose={() => setFrameworkOpen(false)}
+        onJump={(id) => void useStore.getState().selectChapter(id)}
+      />
+      <NewNovelWizard open={newNovelOpen} onClose={() => setNewNovelOpen(false)} />
       <SearchModal
         open={searchOpen}
         onClose={() => setSearchOpen(false)}

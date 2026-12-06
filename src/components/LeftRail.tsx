@@ -5,6 +5,7 @@ import {
   BarChart3,
   ChevronDown,
   ChevronUp,
+  LayoutList,
   Pin,
   PinOff,
   Plus,
@@ -22,12 +23,14 @@ export function LeftRail({
   onNewMemory,
   onSuggestOutline,
   onStats,
+  onFramework,
   outlineBusy,
 }: {
   onEditMemory: (entry: MemoryEntry) => void
   onNewMemory: () => void
   onSuggestOutline: () => void
   onStats: () => void
+  onFramework: () => void
   outlineBusy: boolean
 }) {
   const meta = useStore((s) => s.meta)
@@ -56,6 +59,10 @@ export function LeftRail({
 
   const idx = chapterIndexOf(meta, currentId)
   const collapsed = (key: string) => ui.collapsed?.[key] ?? false
+
+  const totalWords = meta?.chapters.reduce((n, c) => n + (c.words || 0), 0) ?? 0
+  const targetWords = meta?.settings.targetWords ?? 0
+  const pct = targetWords > 0 ? Math.min(100, (totalWords / targetWords) * 100) : 0
 
   const togglePin = (entry: MemoryEntry) => {
     setMemory(memory.map((m) => (m.id === entry.id ? { ...m, pinned: !m.pinned } : m)))
@@ -214,6 +221,9 @@ export function LeftRail({
             <span className="mr-1 text-[10.5px] text-muted">
               {idx >= 0 ? `${idx + 1} / ${meta?.chapters.length ?? 0}` : '—'}
             </span>
+            <button className="btn-icon" onClick={onFramework} title="全书框架：卷、章与字数目标">
+              <LayoutList size={13} />
+            </button>
             <button className="btn-icon" onClick={onStats} title="写作统计">
               <BarChart3 size={13} />
             </button>
@@ -226,60 +236,84 @@ export function LeftRail({
         <div className="scroll-thin flex-1 overflow-y-auto p-1.5">
           {(meta?.chapters ?? []).map((c, i) => {
             const active = c.id === currentId
+            const prevVolume = i > 0 ? meta?.chapters[i - 1]?.volume : undefined
+            const showVolume = !!c.volume && c.volume !== prevVolume
             return (
-              <div
-                key={c.id}
-                onClick={() => selectChapter(c.id)}
-                className={`group flex cursor-pointer items-center gap-2 rounded-lg border px-2 py-1.5 transition-colors ${
-                  active
-                    ? 'border-accent/35 bg-accent-soft/60'
-                    : 'border-transparent hover:border-line hover:bg-panel/60'
-                }`}
-              >
-                <span
-                  className={`readout w-[22px] shrink-0 text-[10.5px] ${active ? 'text-accent' : 'text-muted'}`}
+              <div key={c.id}>
+                {showVolume && (
+                  <div className="flex items-center gap-1.5 px-1 pb-1 pt-2">
+                    <span className="h-px flex-1 bg-line/80" />
+                    <span className="shrink-0 text-[9.5px] tracking-[0.08em] text-muted">{c.volume}</span>
+                    <span className="h-px flex-1 bg-line/80" />
+                  </div>
+                )}
+                <div
+                  onClick={() => selectChapter(c.id)}
+                  className={`group flex cursor-pointer items-center gap-2 rounded-lg border px-2 py-1.5 transition-colors ${
+                    active
+                      ? 'border-accent/35 bg-accent-soft/60'
+                      : 'border-transparent hover:border-line hover:bg-panel/60'
+                  }`}
                 >
-                  {String(i + 1).padStart(2, '0')}
-                </span>
-                <span className={`truncate text-[12px] ${active ? 'font-medium text-ink' : 'text-soft'}`}>
-                  {c.title || '未命名'}
-                </span>
-                <span className="ml-auto shrink-0 text-[9.5px] text-muted group-hover:hidden">{c.words || 0}字</span>
-                <span className="ml-auto hidden shrink-0 items-center gap-0.5 group-hover:flex">
-                  <button
-                    className="btn-icon h-5 w-5"
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      moveAny(c.id, 'up')
-                    }}
-                    title="上移一章"
+                  <span
+                    className={`readout w-[22px] shrink-0 text-[10.5px] ${active ? 'text-accent' : 'text-muted'}`}
                   >
-                    <ArrowUp size={9} />
-                  </button>
-                  <button
-                    className="btn-icon h-5 w-5"
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      moveAny(c.id, 'down')
-                    }}
-                    title="下移一章"
-                  >
-                    <ArrowDown size={9} />
-                  </button>
-                  <button
-                    className="btn-icon h-5 w-5 hover:text-accent"
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      removeChapter(c.id)
-                    }}
-                    title="删除本章"
-                  >
-                    <Trash2 size={9} />
-                  </button>
-                </span>
+                    {String(i + 1).padStart(2, '0')}
+                  </span>
+                  <span className={`truncate text-[12px] ${active ? 'font-medium text-ink' : 'text-soft'}`}>
+                    {c.title || '未命名'}
+                  </span>
+                  <span className="ml-auto shrink-0 text-[9.5px] text-muted group-hover:hidden">
+                    {c.words ? `${c.words}字` : '空白'}
+                  </span>
+                  <span className="ml-auto hidden shrink-0 items-center gap-0.5 group-hover:flex">
+                    <button
+                      className="btn-icon h-5 w-5"
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        moveAny(c.id, 'up')
+                      }}
+                      title="上移一章"
+                    >
+                      <ArrowUp size={9} />
+                    </button>
+                    <button
+                      className="btn-icon h-5 w-5"
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        moveAny(c.id, 'down')
+                      }}
+                      title="下移一章"
+                    >
+                      <ArrowDown size={9} />
+                    </button>
+                    <button
+                      className="btn-icon h-5 w-5 hover:text-accent"
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        removeChapter(c.id)
+                      }}
+                      title="删除本章"
+                    >
+                      <Trash2 size={9} />
+                    </button>
+                  </span>
+                </div>
               </div>
             )
           })}
+        </div>
+
+        <div className="border-t border-line px-2.5 py-1.5">
+          <div className="flex items-center justify-between text-[10px] text-muted">
+            <span>全书</span>
+            <span className="readout">
+              {totalWords.toLocaleString()} / {targetWords.toLocaleString()} 字
+            </span>
+          </div>
+          <div className="mt-1 h-[3px] overflow-hidden rounded-full bg-line">
+            <div className="h-full rounded-full bg-accent/70" style={{ width: `${Math.max(pct, 0.6)}%` }} />
+          </div>
         </div>
 
         <div className="flex items-center gap-1 border-t border-line p-1.5">

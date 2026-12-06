@@ -1,8 +1,7 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import { CHAPTERS_DIR, META_FILE } from './paths.js'
 import { DEFAULT_META, type ProjectMeta } from './types.js'
-import { countWords, ensureDirs, uid } from './store.js'
+import { activePaths, countWords, uid, writeMeta } from './store.js'
 
 const CH1 = `入夜以后，雾从海面上推上来，先吞掉灯塔，再吞掉码头的桅杆，最后贴到窗玻璃上，把整条街按成一片灰白。
 
@@ -59,12 +58,12 @@ const CH3 = `白螺礁不是礁。
 “你们来得比上一批早。”他说，“饭还没好。”`;
 
 export async function seedDemo(): Promise<ProjectMeta> {
-  await ensureDirs()
+  const { chaptersDir } = await activePaths()
   const now = Date.now()
-  // 清掉旧草稿，避免示例与真实项目混在一起
+  // 清掉当前书里的旧草稿，避免示例与真实项目混在一起（其它书不受影响）
   try {
-    const old = await fs.readdir(CHAPTERS_DIR)
-    for (const f of old) if (f.endsWith('.json')) await fs.rm(path.join(CHAPTERS_DIR, f), { force: true })
+    const old = await fs.readdir(chaptersDir)
+    for (const f of old) if (f.endsWith('.json')) await fs.rm(path.join(chaptersDir, f), { force: true })
   } catch {
     /* 目录为空 */
   }
@@ -72,6 +71,10 @@ export async function seedDemo(): Promise<ProjectMeta> {
     ...DEFAULT_META,
     title: '雾港手记',
     subtitle: '白螺礁上没有活人，也没有死人',
+    genre: '悬疑',
+    template: 'mystery',
+    pov: '第三人称限知',
+    tone: '冷峻、潮湿、克制',
     premise:
       '民国年间，靠海吃饭的沈砚为查清父亲失踪的真相，带着同伴阿棠登上传说中进得去出不来的白螺礁。他要的答案藏在岛上那群"还在过日子"的人身上，而每问一次，他就更接近成为他们中的一个。',
     nextOutline: `沈砚一行在雾中登上白螺礁，被一个自称"等他们很久"的人迎进屋里吃饭。
@@ -161,7 +164,15 @@ export async function seedDemo(): Promise<ProjectMeta> {
       ],
     },
     chapters: [],
-    settings: { ...DEFAULT_META.settings, fontFamily: 'serif', fontSize: 19, lineHeight: 2.05, theme: 'light' },
+    settings: {
+      ...DEFAULT_META.settings,
+      fontFamily: 'serif',
+      fontSize: 19,
+      lineHeight: 2.05,
+      theme: 'light',
+      targetWords: 120000,
+      wordsPerChapter: 2500,
+    },
     updatedAt: now,
   }
 
@@ -173,10 +184,9 @@ export async function seedDemo(): Promise<ProjectMeta> {
 
   for (const row of rows) {
     const id = uid()
-    await fs.writeFile(path.join(CHAPTERS_DIR, `${id}.json`), JSON.stringify({ id, ...row, updatedAt: now }, null, 2), 'utf8')
+    await fs.writeFile(path.join(chaptersDir, `${id}.json`), JSON.stringify({ id, ...row, updatedAt: now }, null, 2), 'utf8')
     meta.chapters.push({ id, title: row.title, words: countWords(row.content), createdAt: now, updatedAt: now })
   }
 
-  await fs.writeFile(META_FILE, JSON.stringify(meta, null, 2), 'utf8')
-  return meta
+  return writeMeta(meta)
 }

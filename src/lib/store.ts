@@ -6,9 +6,11 @@ import {
   countWords,
   DEFAULT_MODEL,
   type ChapterMeta,
+  type FrameworkInput,
   type MemoryEntry,
   type ModelConfig,
   type ProjectMeta,
+  type ProjectSummary,
   type Skill,
 } from './types'
 
@@ -56,6 +58,9 @@ interface Store {
   fatal: string | null
   root: string
   meta: ProjectMeta | null
+  /** 书架：这台机器上的所有小说 */
+  projects: ProjectSummary[]
+  activeId: string | null
   currentId: string | null
   content: string
   chapterTitle: string
@@ -84,6 +89,13 @@ interface Store {
   patchMeta: (patch: Partial<ProjectMeta>) => void
   patchMetaSoon: (patch: Partial<ProjectMeta>) => void
 
+  /** 新建一部小说：先立框架，再逐章填 */
+  createNovel: (input: FrameworkInput) => Promise<void>
+  /** 翻到书架上的另一本 */
+  switchProject: (id: string) => Promise<void>
+  deleteNovel: (id: string) => Promise<void>
+  refreshProjects: () => Promise<void>
+
   selectChapter: (id: string) => Promise<void>
   setContent: (text: string) => void
   setChapterTitle: (title: string) => void
@@ -106,6 +118,51 @@ let draftTimer: ReturnType<typeof setTimeout> | null = null
 let metaTimer: ReturnType<typeof setTimeout> | null = null
 let pendingMeta: Partial<ProjectMeta> = {}
 let toastSeq = 1
+let inflightWrites: Promise<unknown>[] = []
+
+/** 记下在途写请求，翻书前等它们落地，免得写到下一本书里 */
+function track<T>(p: Promise<T>): Promise<T> {
+  let wrapped: Promise<unknown>
+  wrapped = p.finally(() => {
+    inflightWrites = inflightWrites.filter((x) => x !== wrapped)
+  })
+  inflightWrites.push(wrapped)
+  return p
+}
+
+/**
+ * 翻书/新建之前，把还没落盘的草稿和延迟补丁先写掉。
+ * 不这么做，定时器会在切换之后才触发，把上一本的字写进新书目录。
+ */
+async function flushPending(get: () => Store, set: (partial: Partial<Store>) => void) {
+  if (draftTimer) {
+    clearTimeout(draftTimer)
+    draftTimer = null
+  }
+  if (metaTimer) {
+    clearTimeout(metaTimer)
+    metaTimer = null
+    const payload = pendingMeta
+    pendingMeta = {}
+    if (Object.keys(payload).length) {
+      try {
+        await api.saveProject(payload)
+      } catch {
+        /* 下面的显式保存兜底 */
+      }
+    }
+  }
+  const s = get()
+  if (s.dirty && s.currentId) {
+    try {
+      await api.saveChapter(s.currentId, { title: s.chapterTitle, content: s.content })
+    } catch {
+      /* 离线时保持脏标记，不阻塞翻页 */
+    }
+    set({ dirty: false })
+  }
+  if (inflightWrites.length) await Promise.allSettled([...inflightWrites])
+}
 
 export const useStore = create<Store>()(
   persist(
@@ -114,6 +171,8 @@ export const useStore = create<Store>()(
       fatal: null,
       root: '',
       meta: null,
+      projects: [],
+      activeId: null,
       currentId: null,
       content: '',
       chapterTitle: '',
@@ -161,8 +220,8 @@ export const useStore = create<Store>()(
 
       boot: async () => {
         try {
-          const { meta, root } = await api.project()
-          set({ meta, root })
+          const { meta, root, activeId, projects } = await api.project()
+          set({ meta, root, activeId, projects })
           const first = meta.chapters[0]
           if (first) await get().selectChapter(first.id)
           set({ ready: true })
@@ -171,12 +230,90 @@ export const useStore = create<Store>()(
         }
       },
 
+      createNovel: async (input) => {
+        await flushPending(get, set)
+        const res = await api.createProject(input)
+        set({
+          meta: res.meta,
+          projects: res.projects,
+          activeId: res.activeId,
+          currentId: null,
+          content: '',
+          chapterTitle: '',
+          dirty: false,
+          savedAt: null,
+        })
+        const first = res.meta.chapters[0]
+        if (first) await get().selectChapter(first.id)
+        get().notify(`《${res.meta.title}》框架已铺开 · ${res.meta.chapters.length} 章待写`, 'ok')
+      },
+
+      switchProject: async (id) => {
+        if (get().activeId === id) return
+        await flushPending(get, set)
+        const res = await api.activateProject(id)
+        set({
+          meta: res.meta,
+          projects: res.projects,
+          activeId: res.activeId,
+          currentId: null,
+          content: '',
+          chapterTitle: '',
+          dirty: false,
+          savedAt: null,
+        })
+        const first = res.meta.chapters[0]
+        if (first) await get().selectChapter(first.id)
+        get().notify(`翻到《${res.meta.title}》`, 'info')
+      },
+
+      deleteNovel: async (id) => {
+        const removingActive = get().activeId === id
+        if (removingActive) await flushPending(get, set)
+        const res = await api.deleteProject(id)
+        if (!removingActive) {
+          set({ projects: res.projects })
+          get().notify('已从书架移除', 'ok')
+          return
+        }
+        set({
+          meta: res.meta,
+          projects: res.projects,
+          activeId: res.activeId,
+          currentId: null,
+          content: '',
+          chapterTitle: '',
+          dirty: false,
+          savedAt: null,
+        })
+        const first = res.meta.chapters[0]
+        if (first) await get().selectChapter(first.id)
+        get().notify('已从书架移除，翻到上一本', 'ok')
+      },
+
+      refreshProjects: async () => {
+        const ws = await api.projects()
+        set({ projects: ws.projects, activeId: ws.activeId })
+      },
+
       patchMeta: (patch) => {
         const meta = get().meta
         if (!meta) return
         const next: ProjectMeta = { ...meta, ...patch, updatedAt: Date.now() }
-        set({ meta: next })
-        api.saveProject(patch).catch((err) => get().notify((err as Error).message, 'err'))
+        const activeId = get().activeId
+        const projects = get().projects.map((p) =>
+          p.id === activeId
+            ? {
+                ...p,
+                title: next.title,
+                targetWords: next.settings.targetWords,
+                chapters: next.chapters.length,
+                words: next.chapters.reduce((n, c) => n + (c.words || 0), 0),
+              }
+            : p,
+        )
+        set({ meta: next, projects })
+        track(api.saveProject(patch)).catch((err) => get().notify((err as Error).message, 'err'))
       },
 
       patchMetaSoon: (patch) => {
@@ -189,7 +326,7 @@ export const useStore = create<Store>()(
           const payload = pendingMeta
           pendingMeta = {}
           metaTimer = null
-          api.saveProject(payload).catch((err) => get().notify((err as Error).message, 'err'))
+          track(api.saveProject(payload)).catch((err) => get().notify((err as Error).message, 'err'))
         }, 700)
       },
 
@@ -218,8 +355,7 @@ export const useStore = create<Store>()(
           draftTimer = null
           const s = get()
           if (!s.currentId || !s.dirty) return
-          api
-            .saveChapter(s.currentId, { title: s.chapterTitle, content: s.content })
+          track(api.saveChapter(s.currentId, { title: s.chapterTitle, content: s.content }))
             .then((row) => {
               const m = get().meta
               if (!m) return
@@ -292,7 +428,12 @@ export const useStore = create<Store>()(
       addChapter: async (title) => {
         const { meta, currentId } = get()
         if (!meta) return
-        const row = await api.createChapter(title || `第${meta.chapters.length + 1}章 未命名`, currentId ?? undefined)
+        const current = meta.chapters.find((c) => c.id === currentId)
+        const row = await api.createChapter(
+          title || `第${meta.chapters.length + 1}章 未命名`,
+          currentId ?? undefined,
+          current?.volume,
+        )
         set({ meta: { ...meta, chapters: [...meta.chapters, row] } })
         const fresh = await api.project()
         set({ meta: fresh.meta })

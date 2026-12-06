@@ -31,6 +31,8 @@ export interface AtlasCharacter {
 export interface ChapterMeta {
   id: string
   title: string
+  /** 所属卷名（新建框架时写入） */
+  volume?: string
   words: number
   createdAt: number
   updatedAt: number
@@ -57,6 +59,10 @@ export interface WritingSettings {
   theme: 'light' | 'dark'
   textDir: string
   autoSaveMs: number
+  /** 全书目标字数 */
+  targetWords: number
+  /** 单章目标字数 */
+  wordsPerChapter: number
 }
 
 export interface ProjectMeta {
@@ -64,12 +70,67 @@ export interface ProjectMeta {
   subtitle: string
   nextOutline: string
   premise: string
+  genre: string
+  template: string
+  pov: string
+  tone: string
   memory: MemoryEntry[]
   atlas: { places: AtlasPlace[]; characters: AtlasCharacter[] }
   chapters: ChapterMeta[]
   skills: Skill[]
   settings: WritingSettings
   updatedAt: number
+}
+
+/** 书架条目：一本书的轻量信息 */
+export interface ProjectSummary {
+  id: string
+  title: string
+  subtitle: string
+  genre: string
+  template: string
+  chapters: number
+  words: number
+  targetWords: number
+  createdAt: number
+  updatedAt: number
+}
+
+export type NovelTemplate = 'blank' | 'three-act' | 'four-beat' | 'webnovel' | 'mystery'
+
+/** 新建小说的配置：字数、卷章、模板都由作者定 */
+export interface FrameworkInput {
+  title?: string
+  subtitle?: string
+  premise?: string
+  genre?: string
+  template?: NovelTemplate
+  volumes?: number
+  chaptersPerVolume?: number
+  wordsPerChapter?: number
+  targetWords?: number
+  pov?: string
+  tone?: string
+}
+
+export interface FrameworkPreview {
+  template: NovelTemplate
+  templateName: string
+  title: string
+  volumes: { name: string; chapters: string[] }[]
+  chapters: number
+  targetWords: number
+  wordsPerChapter: number
+  memory: number
+  characters: number
+}
+
+export const TEMPLATE_LABEL: Record<string, string> = {
+  blank: '空白骨架',
+  'three-act': '三幕式',
+  'four-beat': '起承转合',
+  webnovel: '网文长篇',
+  mystery: '悬疑推理',
 }
 
 export interface ModelConfig {

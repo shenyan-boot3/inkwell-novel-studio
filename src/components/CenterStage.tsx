@@ -43,7 +43,8 @@ export function CenterStage({
   const scrollRef = useRef<HTMLDivElement>(null)
   const abortRef = useRef<AbortController | null>(null)
 
-  const [target, setTarget] = useState(1000)
+  const targetWords = meta?.settings.wordsPerChapter ?? 0
+  const [target, setTarget] = useState(() => meta?.settings.wordsPerChapter || 1000)
   const [hint, setHint] = useState('')
   const [busy, setBusy] = useState(false)
   const [selection, setSelection] = useState('')
@@ -160,7 +161,18 @@ export function CenterStage({
           {idx >= 0 ? `第 ${idx + 1} 章` : '未选择'}
         </span>
         <span className="text-line">·</span>
-        <span className="readout text-[11px] text-soft">{words.toLocaleString()} 字</span>
+        <span className="readout text-[11px] text-soft">
+          {words.toLocaleString()}
+          {targetWords > 0 ? ` / ${targetWords.toLocaleString()}` : ''} 字
+        </span>
+        {targetWords > 0 && (
+          <span className="hidden h-[3px] w-14 overflow-hidden rounded-full bg-line sm:block">
+            <span
+              className="block h-full rounded-full bg-jade/70"
+              style={{ width: `${Math.min(100, (words / targetWords) * 100)}%` }}
+            />
+          </span>
+        )}
         <span
           className={`ml-1 inline-flex items-center gap-1 text-[10.5px] ${dirty ? 'text-gold' : 'text-muted'}`}
         >
@@ -177,9 +189,9 @@ export function CenterStage({
               onChange={(e) => setTarget(Number(e.target.value))}
               className="appearance-none rounded-md border border-line bg-surface py-1 pl-2 pr-6 text-[11.5px] text-soft outline-none focus:border-accent/50"
             >
-              {TARGETS.map((t) => (
+              {Array.from(new Set([...TARGETS, targetWords].filter((n) => n > 0))).sort((a, b) => a - b).map((t) => (
                 <option key={t} value={t}>
-                  约 {t} 字
+                  {t === targetWords ? `约 ${t} 字（项目目标）` : `约 ${t} 字`}
                 </option>
               ))}
             </select>

@@ -1,4 +1,11 @@
-import type { ChapterMeta, ModelConfig, ProjectMeta } from './types'
+import type {
+  ChapterMeta,
+  FrameworkInput,
+  FrameworkPreview,
+  ModelConfig,
+  ProjectMeta,
+  ProjectSummary,
+} from './types'
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, {
@@ -17,15 +24,35 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
-  project: () => request<{ meta: ProjectMeta; root: string }>('/api/project'),
+  project: () =>
+    request<{ meta: ProjectMeta; root: string; activeId: string; projects: ProjectSummary[] }>('/api/project'),
   saveProject: (patch: Partial<ProjectMeta>) =>
     request<ProjectMeta>('/api/project', { method: 'PUT', body: JSON.stringify(patch) }),
+
+  /* 书架：多本小说 */
+  projects: () => request<{ activeId: string; projects: ProjectSummary[] }>('/api/projects'),
+  createProject: (input: FrameworkInput) =>
+    request<{ id: string; meta: ProjectMeta; activeId: string; projects: ProjectSummary[] }>('/api/projects', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    }),
+  previewProject: (input: FrameworkInput) =>
+    request<FrameworkPreview>('/api/projects/preview', { method: 'POST', body: JSON.stringify(input) }),
+  activateProject: (id: string) =>
+    request<{ activeId: string; meta: ProjectMeta; projects: ProjectSummary[] }>(`/api/projects/${id}/activate`, {
+      method: 'POST',
+      body: '{}',
+    }),
+  deleteProject: (id: string) =>
+    request<{ activeId: string; meta: ProjectMeta; projects: ProjectSummary[] }>(`/api/projects/${id}`, {
+      method: 'DELETE',
+    }),
 
   chapter: (id: string) => request<{ id: string; title: string; content: string }>(`/api/chapters/${id}`),
   saveChapter: (id: string, patch: { title?: string; content?: string }) =>
     request<ChapterMeta>(`/api/chapters/${id}`, { method: 'PUT', body: JSON.stringify(patch) }),
-  createChapter: (title: string, afterId?: string) =>
-    request<ChapterMeta>('/api/chapters', { method: 'POST', body: JSON.stringify({ title, afterId }) }),
+  createChapter: (title: string, afterId?: string, volume?: string) =>
+    request<ChapterMeta>('/api/chapters', { method: 'POST', body: JSON.stringify({ title, afterId, volume }) }),
   deleteChapter: (id: string) =>
     request<{ chapters: ChapterMeta[] }>(`/api/chapters/${id}`, { method: 'DELETE' }),
   moveChapter: (id: string, dir: 'up' | 'down') =>
