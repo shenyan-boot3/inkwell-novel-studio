@@ -25,6 +25,8 @@ export function LeftRail({
   onStats,
   onFramework,
   outlineBusy,
+  popped,
+  onPopout,
 }: {
   onEditMemory: (entry: MemoryEntry) => void
   onNewMemory: () => void
@@ -32,6 +34,9 @@ export function LeftRail({
   onStats: () => void
   onFramework: () => void
   outlineBusy: boolean
+  /** 当前弹成大窗的面板 key（null 表示都收在栏里） */
+  popped: string | null
+  onPopout: (key: string) => void
 }) {
   const meta = useStore((s) => s.meta)
   const currentId = useStore((s) => s.currentId)
@@ -80,6 +85,8 @@ export function LeftRail({
         collapsed={collapsed('outline')}
         onToggle={() => togglePanel('outline')}
         flex="1 1 160px"
+        popped={popped === 'outline'}
+        onPopout={() => onPopout('outline')}
         actions={
           <button
             className="btn btn-ghost h-6 px-1.5 text-[11px]"
@@ -112,6 +119,8 @@ export function LeftRail({
         collapsed={collapsed('memory')}
         onToggle={() => togglePanel('memory')}
         flex="3 1 0%"
+        popped={popped === 'memory'}
+        onPopout={() => onPopout('memory')}
         actions={
           <button className="btn-icon" onClick={onNewMemory} title="手动新增一条记忆">
             <Plus size={14} />
@@ -216,6 +225,8 @@ export function LeftRail({
         collapsed={collapsed('chapters')}
         onToggle={() => togglePanel('chapters')}
         flex="1 1 200px"
+        popped={popped === 'chapters'}
+        onPopout={() => onPopout('chapters')}
         actions={
           <>
             <span className="mr-1 text-[10.5px] text-muted">

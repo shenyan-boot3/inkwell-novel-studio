@@ -42,6 +42,7 @@ export default function App() {
   const [frameworkOpen, setFrameworkOpen] = useState(false)
   const [newNovelOpen, setNewNovelOpen] = useState(false)
   const [rightOpen, setRightOpen] = useState(true)
+  const [popped, setPopped] = useState<string | null>(null)
   const [memoryEdit, setMemoryEdit] = useState<MemoryEntry | null>(null)
   const [atlasDraft, setAtlasDraft] = useState<AtlasDraft | null>(null)
   const [outlineBusy, setOutlineBusy] = useState(false)
@@ -84,7 +85,25 @@ export default function App() {
   // 翻到另一本书时，旧书的框架面板不该继续开着
   useEffect(() => {
     setFrameworkOpen(false)
+    setPopped(null)
   }, [activeId])
+
+  // 收起右栏时，右栏里弹出来的大窗也要一起收掉
+  useEffect(() => {
+    if (!rightOpen) setPopped(null)
+  }, [rightOpen])
+
+  // 弹窗状态：同一个 key 再点一次收回，任意一个面板同时只弹一个
+  const popout = (key: string) => setPopped((k) => (k === key ? null : key))
+
+  useEffect(() => {
+    if (!popped) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setPopped(null)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [popped])
 
   const suggestOutline = async () => {
     if (!meta) return
@@ -187,6 +206,8 @@ export default function App() {
           onStats={() => setStatsOpen(true)}
           onFramework={() => setFrameworkOpen(true)}
           outlineBusy={outlineBusy}
+          popped={popped}
+          onPopout={popout}
         />
 
         <CenterStage editorRef={editorRef} onExtract={() => setIngestOpen(true)} onCheck={() => setCheckOpen(true)} />
@@ -210,6 +231,8 @@ export default function App() {
               })
             }
             onInsert={(text) => editorRef.current?.insertAtCursor(text)}
+            popped={popped}
+            onPopout={popout}
           />
         )}
       </div>

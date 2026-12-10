@@ -289,3 +289,43 @@ textarea {
   }
 }
 
+/* ============================================================
+   面板弹出：左栏、右栏里每一块面板都能点 ⤢ 变成居中大窗，
+   写要领、翻记忆、摆地图不用挤在那一条窄栏里。
+   只换容器样式，不重建 DOM，草稿和请求结果都还在。
+   ============================================================ */
+[data-popped='true'] {
+  animation: popout-in 180ms cubic-bezier(0.22, 0.78, 0.26, 1) both;
+}
+
+@keyframes popout-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.995);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* 大窗里，地图给足高度 */
+[data-popped='true'] .map-canvas {
+  height: clamp(240px, 40vh, 460px);
+}
+
+/* 大窗里，输入框不再是两行高的窄条 */
+[data-popped='true'] textarea {
+  min-height: 132px;
+  font-size: 13.5px;
+  line-height: 1.85;
+}
+
+/* 大窗里，记忆条目不再截成两行 */
+[data-popped='true'] .line-clamp-2 {
+  display: block;
+  overflow: visible;
+  -webkit-line-clamp: unset;
+}
+
+

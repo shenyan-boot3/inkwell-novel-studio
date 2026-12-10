@@ -118,12 +118,17 @@ export function RightRail({
   onEditCharacter,
   onNewCharacter,
   onInsert,
+  popped,
+  onPopout,
 }: {
   onEditPlace: (p: AtlasPlace) => void
   onNewPlace: () => void
   onEditCharacter: (c: AtlasCharacter) => void
   onNewCharacter: () => void
   onInsert: (text: string) => void
+  /** 当前弹成大窗的面板 key（null 表示都收在栏里） */
+  popped: string | null
+  onPopout: (key: string) => void
 }) {
   const meta = useStore((s) => s.meta)
   const ui = useStore((s) => s.ui)
@@ -156,6 +161,8 @@ export function RightRail({
         collapsed={collapsed('atlas')}
         onToggle={() => togglePanel('atlas')}
         flex="1.5 1 0%"
+        popped={popped === 'atlas'}
+        onPopout={() => onPopout('atlas')}
         actions={
           <button className="btn-icon" onClick={onNewPlace} title="新增地点">
             <Plus size={13} />
@@ -251,6 +258,8 @@ export function RightRail({
         collapsed={collapsed('chat')}
         onToggle={() => togglePanel('chat')}
         flex="1 1 0%"
+        popped={popped === 'chat'}
+        onPopout={() => onPopout('chat')}
       >
         {ui.rightTab === 'paste' ? (
           <PastePanel onDistilled={() => undefined} />
@@ -267,6 +276,8 @@ export function RightRail({
         collapsed={collapsed('skills')}
         onToggle={() => togglePanel('skills')}
         flex="1 1 0%"
+        popped={popped === 'skills'}
+        onPopout={() => onPopout('skills')}
         actions={
           <button
             className="btn-icon"
