@@ -1,4 +1,4 @@
-# 墨隐 Inkwell · 备份稿子
+﻿# 墨隐 Inkwell · 备份稿子
 # 把 data\ 整个打包到 备份\data-时间.zip，只在本机，不进 Git。
 # 由「备份数据.cmd」调用。
 
