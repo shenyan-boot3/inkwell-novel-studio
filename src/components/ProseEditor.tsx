@@ -170,17 +170,45 @@ export const ProseEditor = forwardRef<ProseEditorHandle, Props>(function ProseEd
   }, [docId])
 
   useEffect(() => {
+    const root = el.current
+    if (!root) return
+
+    /** 给光标所在的那一段挂一条亮杠，写到哪儿一眼看得见 */
+    const markCaretLine = (node: Node | null) => {
+      root.querySelectorAll('.is-caret-line').forEach((n) => n.classList.remove('is-caret-line'))
+      if (!node) return
+      let block: HTMLElement | null = node.nodeType === 1 ? (node as HTMLElement) : node.parentElement
+      while (block && block !== root && block.tagName !== 'P' && block.tagName !== 'DIV') {
+        block = block.parentElement
+      }
+      if (block && block !== root) block.classList.add('is-caret-line')
+    }
+
     const onSel = () => {
       const sel = window.getSelection()
       if (!sel || !sel.rangeCount || !el.current) return
       const range = sel.getRangeAt(0)
       if (el.current.contains(range.commonAncestorContainer)) {
         lastRange.current = range.cloneRange()
+        markCaretLine(range.startContainer)
         onSelectionChange?.(sel.toString().trim())
       }
     }
+
+    const onFocus = () => {
+      const sel = window.getSelection()
+      markCaretLine(sel?.rangeCount ? sel.getRangeAt(0).startContainer : null)
+    }
+    const onBlur = () => markCaretLine(null)
+
     document.addEventListener('selectionchange', onSel)
-    return () => document.removeEventListener('selectionchange', onSel)
+    root.addEventListener('focus', onFocus)
+    root.addEventListener('blur', onBlur)
+    return () => {
+      document.removeEventListener('selectionchange', onSel)
+      root.removeEventListener('focus', onFocus)
+      root.removeEventListener('blur', onBlur)
+    }
   }, [onSelectionChange])
 
   return (

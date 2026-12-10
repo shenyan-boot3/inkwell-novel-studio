@@ -42,9 +42,15 @@
   --prose-leading: 2;
   --prose-gap: 1.05em;
   --prose-indent: 2em;
+
+  /* 光标：正文插入符用醒目的赤橙色；鼠标的文本光标换成自绘 I 形（深芯 + 白描边），
+     白底、深底都看得见，不用再靠系统那根白线找位置。 */
+  --c-caret: #e4572e;
+  --cursor-text: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='26' viewBox='0 0 18 26'%3E%3Cg fill='none' stroke='%23ffffff' stroke-width='5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 3.5v19'/%3E%3Cpath d='M4 3.5h10'/%3E%3Cpath d='M4 22.5h10'/%3E%3C/g%3E%3Cg fill='none' stroke='%231b1712' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 3.5v19'/%3E%3Cpath d='M4 3.5h10'/%3E%3Cpath d='M4 22.5h10'/%3E%3C/g%3E%3C/svg%3E") 9 13, text;
 }
 
 [data-theme='dark'] {
+  --c-caret: #ffb98f;
   --c-paper-rgb: 20 18 15;
   --c-surface-rgb: 27 24 21;
   --c-panel-rgb: 34 30 25;
@@ -165,7 +171,7 @@ body {
   line-height: var(--prose-leading);
   color: var(--c-ink);
   letter-spacing: 0.012em;
-  caret-color: var(--c-accent);
+  caret-color: var(--c-caret);
   outline: none;
   word-break: break-word;
 }
@@ -286,6 +292,51 @@ textarea {
 @media (prefers-reduced-motion: reduce) {
   .page-turn {
     animation: none;
+  }
+}
+
+/* ============================================================
+   光标：看得见才写得下去
+   1) 鼠标进到任何能打字的地方，都换成自绘的 I 形（深芯白边），白纸上不会消失
+   2) 插入符（那根闪烁的竖线）统一赤橙色，比正文颜色跳出来一截
+   3) 正文里正在写的那一段，左边亮一条橙杠 + 淡淡底色，一眼知道改哪儿
+   ============================================================ */
+.prose-page,
+input:not([type='range']):not([type='checkbox']):not([type='radio']):not([type='button']):not([type='submit']),
+textarea,
+[contenteditable='true'],
+[contenteditable=''] {
+  cursor: var(--cursor-text);
+  caret-color: var(--c-caret);
+}
+
+/* 输入框里的插入符也加粗一档存在感：用 text-shadow 给字符位置做不了，
+   这里只保证颜色足够跳，同时把聚焦边框交给各组件自己的 focus 样式 */
+.prose-page:focus {
+  outline: none;
+}
+
+/* 正在写的那一段 */
+.prose-page p.is-caret-line,
+.prose-page div.is-caret-line {
+  background: color-mix(in srgb, var(--c-accent) 7%, transparent);
+  box-shadow: inset 3px 0 0 var(--c-accent);
+  border-radius: 2px;
+}
+
+[data-theme='dark'] .prose-page p.is-caret-line,
+[data-theme='dark'] .prose-page div.is-caret-line {
+  background: color-mix(in srgb, var(--c-accent) 14%, transparent);
+}
+
+/* 系统强制高对比度时交回系统光标，别跟无障碍设置打架 */
+@media (forced-colors: active) {
+  .prose-page,
+  input,
+  textarea,
+  [contenteditable] {
+    cursor: auto;
+    caret-color: auto;
   }
 }
 

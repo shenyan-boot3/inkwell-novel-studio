@@ -11,6 +11,7 @@ dist-ssr/
 data/
 正文/
 导出/
+备份/
 .env
 .env.*
 !.env.example
