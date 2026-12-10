@@ -18,7 +18,7 @@ import { chapterIndexOf, useStore } from '../lib/store'
 import { countWords } from '../lib/types'
 import { ProseEditor, type ProseEditorHandle } from './ProseEditor'
 
-const TARGETS = [600, 1000, 1600, 2400]
+const CHUNK = 700
 
 export function CenterStage({
   onExtract,
@@ -46,12 +46,13 @@ export function CenterStage({
   const aiError = useStore((s) => s.aiError)
   const setAiError = useStore((s) => s.setAiError)
   const setSettingsOpen = useStore((s) => s.setSettingsOpen)
+  const hideModel = useStore((s) => s.hideModel)
 
   const scrollRef = useRef<HTMLDivElement>(null)
   const abortRef = useRef<AbortController | null>(null)
 
-  const targetWords = meta?.settings.wordsPerChapter ?? 0
-  const [target, setTarget] = useState(() => meta?.settings.wordsPerChapter || 1000)
+  /** 一次续写只往下铺一段：500–900 字。不是「本章还剩多少字要凑」 */
+  const CHUNK = 700
   const [hint, setHint] = useState('')
   const [busy, setBusy] = useState(false)
   const [selection, setSelection] = useState('')
@@ -94,7 +95,7 @@ export function CenterStage({
       currentText: base,
       prevText,
       instruction: hint.trim() || meta.nextOutline,
-      targetWords: target,
+      targetWords: CHUNK,
     })
 
     setAiError(null)
@@ -160,6 +161,13 @@ export function CenterStage({
     }
   }
 
+  // 某个模型明确用不了（空回复 / 只出思维链 / 模型名不对），就从清单里藏掉，别再让人点
+  useEffect(() => {
+    if (!aiError) return
+    if (!/空|思维链|reasoning|不支持流式|额度|返回 404|模型名|not found/i.test(aiError)) return
+    if (model.model) hideModel(model.model)
+  }, [aiError, model.model, hideModel])
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
@@ -192,18 +200,7 @@ export function CenterStage({
           {idx >= 0 ? `第 ${idx + 1} 章` : '未选择'}
         </span>
         <span className="text-line">·</span>
-        <span className="readout text-[11px] text-soft">
-          {words.toLocaleString()}
-          {targetWords > 0 ? ` / ${targetWords.toLocaleString()}` : ''} 字
-        </span>
-        {targetWords > 0 && (
-          <span className="hidden h-[3px] w-14 overflow-hidden rounded-full bg-line sm:block">
-            <span
-              className="block h-full rounded-full bg-jade/70"
-              style={{ width: `${Math.min(100, (words / targetWords) * 100)}%` }}
-            />
-          </span>
-        )}
+        <span className="readout text-[11px] text-soft">{words.toLocaleString()} 字</span>
         <span
           className={`ml-1 inline-flex items-center gap-1 text-[10.5px] ${dirty ? 'text-gold' : 'text-muted'}`}
         >
@@ -214,25 +211,12 @@ export function CenterStage({
         <div className="flex-1" />
 
         <div className="hidden items-center gap-1.5 xl:flex">
-          <div className="relative">
-            <select
-              value={target}
-              onChange={(e) => setTarget(Number(e.target.value))}
-              className="appearance-none rounded-md border border-line bg-surface py-1 pl-2 pr-6 text-[11.5px] text-soft outline-none focus:border-accent/50"
-            >
-              {Array.from(new Set([...TARGETS, targetWords].filter((n) => n > 0))).sort((a, b) => a - b).map((t) => (
-                <option key={t} value={t}>
-                  {t === targetWords ? `约 ${t} 字（项目目标）` : `约 ${t} 字`}
-                </option>
-              ))}
-            </select>
-            <ChevronDown size={11} className="pointer-events-none absolute right-1.5 top-1/2 -translate-y-1/2 text-muted" />
-          </div>
           <input
             value={hint}
             onChange={(e) => setHint(e.target.value)}
-            placeholder="本次要写什么（可选）"
-            className="w-[168px] rounded-md border border-line bg-surface px-2 py-1 text-[11.5px] text-ink outline-none placeholder:text-muted/70 focus:border-accent/50"
+            placeholder="这一段要写什么（可选）"
+            className="w-[196px] rounded-md border border-line bg-surface px-2 py-1 text-[11.5px] text-ink outline-none placeholder:text-muted/70 focus:border-accent/50"
+            title="留空就按左侧「下章要领」；填了就只按你写的这段走"
           />
         </div>
 

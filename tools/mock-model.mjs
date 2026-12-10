@@ -1,6 +1,7 @@
 import http from 'node:http'
 
-const PORT = 8790
+// 8790 常被别的本地服务占着，端口改成可用环境变量覆盖
+const PORT = Number(process.env.MOCK_PORT || process.env.PORT || 8790)
 
 const PROSE =
   '雾散了一些。\n\n阿棠把外套的扣子扣到最上面一颗，跟着沈砚往街里走。石板是干的，踩上去没有声音。\n\n门后没有灯，只有一股温热的、刚烧过纸的气味。'

@@ -96,6 +96,12 @@ interface Store {
   settingsOpen: boolean
   setSettingsOpen: (open: boolean) => void
 
+  /** 被判定用不了的模型：从下拉清单里藏起来，别再让人点到 */
+  hiddenModels: string[]
+  hideModel: (name: string) => void
+  unhideModel: (name: string) => void
+  unhideAll: () => void
+
   ui: UiPrefs
   setUi: (patch: Partial<UiPrefs>) => void
   togglePanel: (key: string) => void
@@ -266,6 +272,14 @@ export const useStore = create<Store>()(
 
       settingsOpen: false,
       setSettingsOpen: (open) => set({ settingsOpen: open }),
+
+      hiddenModels: [],
+      hideModel: (name) =>
+        set((s) => ({
+          hiddenModels: name && !s.hiddenModels.includes(name) ? [...s.hiddenModels, name] : s.hiddenModels,
+        })),
+      unhideModel: (name) => set((s) => ({ hiddenModels: s.hiddenModels.filter((m) => m !== name) })),
+      unhideAll: () => set({ hiddenModels: [] }),
 
       ui: DEFAULT_UI,
       setUi: (patch) => set((s) => ({ ui: { ...s.ui, ...patch } })),
@@ -579,13 +593,14 @@ export const useStore = create<Store>()(
     }),
     {
       name: 'inkwell-settings',
-      partialize: (s) => ({ model: s.model, ui: s.ui }),
+      partialize: (s) => ({ model: s.model, ui: s.ui, hiddenModels: s.hiddenModels }),
       merge: (persisted: any, current) => {
         const p = persisted ?? {}
         return {
           ...current,
           ...p,
           model: { ...current.model, ...(p.model ?? {}) },
+          hiddenModels: Array.isArray(p.hiddenModels) ? p.hiddenModels : [],
           ui: {
             ...DEFAULT_UI,
             ...(p.ui ?? {}),

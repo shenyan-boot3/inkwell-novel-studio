@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { AlertTriangle, Check, CircleSlash, Loader2, PlugZap, RefreshCw, X } from 'lucide-react'
+import { AlertTriangle, Check, CircleSlash, Loader2, PlugZap, RefreshCw, Sparkles, X } from 'lucide-react'
+import { chatOnce } from '../lib/api'
 import { useStore } from '../lib/store'
 
 /**
@@ -19,6 +20,13 @@ export function ModelPopover({ onClose }: { onClose: () => void }) {
   const [filter, setFilter] = useState('')
   const [pulling, setPulling] = useState(false)
   const [showList, setShowList] = useState(false)
+  const [showHidden, setShowHidden] = useState(false)
+  const [sample, setSample] = useState<string | null>(null)
+  const [sampling, setSampling] = useState(false)
+
+  const hiddenModels = useStore((s) => s.hiddenModels)
+  const unhideModel = useStore((s) => s.unhideModel)
+  const unhideAll = useStore((s) => s.unhideAll)
 
   const hasKey = model.apiKey.trim().length > 0
   const dot =
@@ -32,9 +40,33 @@ export function ModelPopover({ onClose }: { onClose: () => void }) {
             ? 'bg-gold'
             : 'bg-muted'
 
+  const usable = status.models.filter((m) => !hiddenModels.includes(m))
   const shown = filter.trim()
-    ? status.models.filter((m) => m.toLowerCase().includes(filter.trim().toLowerCase()))
-    : status.models
+    ? usable.filter((m) => m.toLowerCase().includes(filter.trim().toLowerCase()))
+    : usable
+
+  // 「试写一句」：真的让模型写一行中文，验证它能出正文，不只是能连上
+  const trySample = async () => {
+    setSampling(true)
+    setSample(null)
+    try {
+      const text = await chatOnce(
+        model,
+        [
+          { role: 'system', content: '你是中文小说写手，只输出正文，不超过 40 字。' },
+          { role: 'user', content: '写一句夜里的巷子，冷一点。' },
+        ],
+        { maxTokens: 128, temperature: 0.8 },
+      )
+      setSample(text.trim())
+      setAiError(null)
+    } catch (err) {
+      setSample(null)
+      setAiError((err as Error).message)
+    } finally {
+      setSampling(false)
+    }
+  }
 
   const test = async () => {
     const ok = await checkModel()
@@ -149,20 +181,32 @@ export function ModelPopover({ onClose }: { onClose: () => void }) {
               {status.state === 'checking' ? <Loader2 size={11} className="animate-spin" /> : <PlugZap size={11} />}
               测试连接
             </button>
-            {status.checkedAt && (
-              <span className="text-[10px] text-muted">
-                {new Date(status.checkedAt).toLocaleTimeString('zh-CN', { hour12: false })}
-              </span>
-            )}
+            <button className="btn btn-line h-7 flex-1 text-[11.5px]" onClick={trySample} disabled={sampling}>
+              {sampling ? <Loader2 size={11} className="animate-spin" /> : <Sparkles size={11} />}
+              试写一句
+            </button>
           </div>
+
+          {sample && (
+            <div className="rounded-lg border border-jade/30 bg-jade-soft/40 px-2 py-1.5 text-[11.5px] leading-relaxed text-soft">
+              <span className="text-jade">它能出正文：</span>
+              {sample}
+            </div>
+          )}
+
+          {status.checkedAt && (
+            <div className="text-right text-[10px] text-muted">
+              上次体检 {new Date(status.checkedAt).toLocaleTimeString('zh-CN', { hour12: false })}
+            </div>
+          )}
         </div>
 
-        {(showList || status.models.length > 0) && (
+        {(showList || usable.length > 0 || hiddenModels.length > 0) && (
           <div className="mt-2 rounded-lg border border-line">
             <div className="flex items-center gap-1.5 border-b border-line/70 px-2 py-1">
               <input
                 className="min-w-0 flex-1 bg-transparent text-[11px] text-ink outline-none placeholder:text-muted/70"
-                placeholder={`筛选（网关给了 ${status.models.length} 个）…`}
+                placeholder={`筛选（可用 ${usable.length} 个）…`}
                 value={filter}
                 onChange={(e) => setFilter(e.target.value)}
                 spellCheck={false}
@@ -173,8 +217,8 @@ export function ModelPopover({ onClose }: { onClose: () => void }) {
             </div>
             <div className="scroll-thin max-h-40 overflow-y-auto p-1">
               {shown.length === 0 && (
-                <div className="px-2 py-2.5 text-center text-[10.5px] text-muted">
-                  这个网关没返回模型列表，直接在上面手填模型名
+                <div className="px-2 py-2.5 text-center text-[10.5px] leading-relaxed text-muted">
+                  这个网关没返回可用模型，直接在上面手填模型名
                 </div>
               )}
               {shown.map((m) => {
@@ -183,7 +227,8 @@ export function ModelPopover({ onClose }: { onClose: () => void }) {
                   <button
                     key={m}
                     onClick={() => {
-                      setModel({ model: m })
+                      // 换模型时把「单次最大输出」也托底，太小的值会让正文直接被截空
+                      setModel({ model: m, maxTokens: Math.max(model.maxTokens, 1024) })
                       setAiError(null)
                       void checkModel()
                     }}
@@ -197,6 +242,36 @@ export function ModelPopover({ onClose }: { onClose: () => void }) {
                 )
               })}
             </div>
+
+            {hiddenModels.length > 0 && (
+              <div className="border-t border-line/70 px-2 py-1">
+                <button
+                  className="flex w-full items-center gap-1 text-[10.5px] text-muted hover:text-soft"
+                  onClick={() => setShowHidden((v) => !v)}
+                >
+                  <CircleSlash size={10} />
+                  已隐藏 {hiddenModels.length} 个用不了的模型 {showHidden ? '▲' : '▼'}
+                </button>
+                {showHidden && (
+                  <div className="mt-1 space-y-0.5">
+                    {hiddenModels.map((m) => (
+                      <div key={m} className="flex items-center gap-1">
+                        <span className="min-w-0 flex-1 truncate font-mono text-[10.5px] text-muted line-through">{m}</span>
+                        <button
+                          className="shrink-0 text-[10px] text-accent hover:underline"
+                          onClick={() => unhideModel(m)}
+                        >
+                          恢复
+                        </button>
+                      </div>
+                    ))}
+                    <button className="pt-0.5 text-[10px] text-muted hover:text-accent" onClick={unhideAll}>
+                      全部恢复
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         )}
 

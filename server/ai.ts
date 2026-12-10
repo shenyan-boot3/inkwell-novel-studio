@@ -107,9 +107,13 @@ export function registerAiRoutes(app: Express) {
       const { status, message } = upstreamError(upstream.status, text)
       // 中转站最常见的坑：模型名不在它的清单里，直接 404
       const hint =
-        status === 404 || /model[^\n]{0,40}(not found|not exist|invalid|不存在)/i.test(message)
-          ? '（多半是模型名不对：设置 → 模型接入 点「拉取」，从列表里选一个）'
-          : ''
+        status === 429
+          ? '（限流或额度用完了：等一会儿，或换一个模型／换一把 Key）'
+          : status === 402 || /insufficient|balance|quota|额度/i.test(message)
+            ? '（账户余额或额度不够了）'
+            : status === 404 || /model[^\n]{0,40}(not found|not exist|invalid|不存在)/i.test(message)
+              ? '（多半是模型名不对：设置 → 模型接入 点「拉取」，从列表里选一个）'
+              : ''
       res.status(status === 401 ? 401 : 502).json({ error: `模型服务返回 ${status}：${message}${hint}` })
       return
     }
@@ -135,6 +139,32 @@ export function registerAiRoutes(app: Express) {
     })
     res.write(': open\n\n')
 
+    /**
+     * 有些中转站无视 stream:true，直接回一整段 JSON。
+     * 以前这里会一直等 SSE，等到 0 个 delta，界面就「点了没反应」。
+     * 先看类型，不是事件流就整段读回来，当成一次 delta 发出去。
+     */
+    const ctype = (upstream.headers.get('content-type') || '').toLowerCase()
+    if (!ctype.includes('text/event-stream')) {
+      let full = ''
+      try {
+        const text = await upstream.text()
+        const data = JSON.parse(text)
+        full = data?.choices?.[0]?.message?.content ?? data?.choices?.[0]?.text ?? ''
+      } catch {
+        full = ''
+      }
+      if (full) {
+        res.write(`data: ${JSON.stringify({ delta: full })}\n\n`)
+        res.write(`data: ${JSON.stringify({ done: true, text: full, mode: 'non-stream' })}\n\n`)
+        res.end()
+        return
+      }
+      res.write(`data: ${JSON.stringify({ error: '这个网关不支持流式，也没有返回正文内容' })}\n\n`)
+      res.end()
+      return
+    }
+
     const reader = upstream.body?.getReader()
     if (!reader) {
       res.write(`data: ${JSON.stringify({ error: '模型服务没有返回流式内容' })}\n\n`)
@@ -145,6 +175,8 @@ export function registerAiRoutes(app: Express) {
     const decoder = new TextDecoder()
     let buffer = ''
     let full = ''
+    let reasoning = ''
+    let events = 0
 
     try {
       while (true) {
@@ -160,9 +192,13 @@ export function registerAiRoutes(app: Express) {
           if (!data || data === '[DONE]') continue
           try {
             const json = JSON.parse(data)
-            const delta = json?.choices?.[0]?.delta?.content
+            const choice = json?.choices?.[0]
+            const delta = choice?.delta?.content ?? choice?.message?.content
+            const think = choice?.delta?.reasoning_content ?? choice?.delta?.reasoning
+            if (typeof think === 'string') reasoning += think
             if (typeof delta === 'string' && delta.length > 0) {
               full += delta
+              events += 1
               res.write(`data: ${JSON.stringify({ delta })}\n\n`)
             }
           } catch {
@@ -170,7 +206,19 @@ export function registerAiRoutes(app: Express) {
           }
         }
       }
-      res.write(`data: ${JSON.stringify({ done: true, text: full })}\n\n`)
+
+      if (!full) {
+        // 思维链模型：正文空、只有推理过程；直接把推理塞进正文等于写一堆废话
+        const msg = reasoning
+          ? '这个模型只返回了「思维链」（reasoning_content），正文是空的。换一个非思考型模型（不带 reasoner / thinking 后缀的那种）。'
+          : '模型连上了，但没有返回任何正文（空回复：额度用完、内容被拒、或 max_tokens 太小都可能）。'
+        console.warn(`[ai] ${msg} model=${model} deltas=${events} reasoning=${reasoning.length}`)
+        res.write(`data: ${JSON.stringify({ error: msg })}\n\n`)
+        res.end()
+        return
+      }
+
+      res.write(`data: ${JSON.stringify({ done: true, text: full, deltas: events })}\n\n`)
       res.end()
     } catch (err) {
       if (!res.writableEnded) {

@@ -203,7 +203,17 @@ export async function chatStream(
         full += evt.delta
         handlers.onDelta(evt.delta, full)
       }
+      // 网关可能只在最后一条事件里给全文（不支持流式的中转站）
+      if (evt.done && typeof evt.text === 'string' && evt.text && !full) {
+        full = evt.text
+        handlers.onDelta(evt.text, full)
+      }
     }
+  }
+
+  // 流里一个字都没拿到，但确实结束了：交给上层判断，别静默成功
+  if (!full.trim()) {
+    throw new Error('模型没有返回正文内容（可能是空回复、额度用完，或换了个只出思维链的模型）')
   }
   return full
 }

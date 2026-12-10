@@ -54,14 +54,18 @@ function atlasBlock(meta: ProjectMeta): string {
 /** 续写系统的核心人格与铁律 */
 const WRITER_SYSTEM = `你是一位与作者长期合作的中文小说写手，笔力沉稳，擅长长篇连载。
 
+最重要的一条：你是在「接着作者已经写好的正往下敲」，不是从头写这一章。
+作者贴给你的正文是既成事实，你只能写在它最后一句的后面，一个字都不能重写、不能改写、不能另起炉灶。
+
 写作铁律：
 1. 只输出小说正文，不写章节标题、不写序号、不写任何解释、不写 markdown 标记、不写「未完待续」。
-2. 紧接上文往下写，不重复已有段落，不复述上一章已经交代过的事。
-3. 人称、时态、视角保持与上文完全一致，不跳视角，不写视角人物不可能知道的信息。
-4. 段落自然分节：叙述段 2–5 句，对话独立成段，对话前后动作点到即止。
-5. 环境与情绪用细节呈现，不用「仿佛」「不禁」「心中一凛」这类套话，不堆排比，不写总结式抒情。
-6. 遵守记忆大纲里的设定，不擅自改人物名字、外貌、关系、地理方位。需要新设定时，写得克制、可延续。
-7. 语言干净，句子有长短变化，读起来像人写的。`
+2. 第一句必须紧接【正文最后一段】的最后一个字往下走；不复述已有段落，不总结前情，不重写已经发生的事。
+3. 「大纲要点」只是方向参考。凡是正文里已经写过的情节，一律跳过，绝不重来一遍。
+4. 人称、时态、视角保持与上文完全一致，不跳视角，不写视角人物不可能知道的信息。
+5. 段落自然分节：叙述段 2–5 句，对话独立成段，对话前后动作点到即止。
+6. 环境与情绪用细节呈现，不用「仿佛」「不禁」「心中一凛」这类套话，不堆排比，不写总结式抒情。
+7. 遵守记忆大纲里的设定，不擅自改人物名字、外貌、关系、地理方位。需要新设定时，写得克制、可延续。
+8. 语言干净，句子有长短变化，读起来像人写的。`
 
 export interface WriteContext {
   meta: ProjectMeta
@@ -69,14 +73,16 @@ export interface WriteContext {
   currentText: string
   prevText: string
   instruction: string
+  /** 这一次想往下写多少字（是「至少」，不是「到了就停」的开关） */
   targetWords: number
   styleHint?: string
 }
 
 export function buildWriteMessages(ctx: WriteContext): ChatMessage[] {
   const { meta, chapterTitle, currentText, prevText, instruction, targetWords } = ctx
-  const existingTail = clip(currentText, 2200)
-  const prevTail = clip(prevText, 900)
+  // 正文尾巴给足：接不上是因为看得太少。6000 字足够覆盖一整场戏的上下文。
+  const existingTail = clip(currentText, 6000)
+  const prevTail = clip(prevText, 600)
 
   const system = `${WRITER_SYSTEM}
 
@@ -92,17 +98,30 @@ ${skillsBlock(meta.skills) ? `\n【写作技能 · 按这些规则写】\n${skil
 ${ctx.styleHint ? `\n【文风要求】${ctx.styleHint}` : ''}`
 
   const parts: string[] = []
-  if (meta.nextOutline.trim()) {
-    parts.push(`【本章要点（作者指定，必须写到）】\n${meta.nextOutline.trim()}`)
+
+  // 顺序很重要：正文事实先给，大纲后给。以前反着来，模型就照着大纲重写一遍。
+  if (existingTail) {
+    parts.push(`【正文最后一段 · 你只能从这里之后往下写，一个字都不要重复】
+${existingTail}`)
   }
   if (prevTail) {
-    parts.push(`【上一章结尾 · 仅用于衔接，不要复述】\n${prevTail}`)
+    parts.push(`【上一章结尾 · 仅供衔接语气，不要复述】\n${prevTail}`)
   }
-  if (existingTail) {
-    parts.push(`【本章已写到这里 · 从这段之后接着写】\n${existingTail}`)
+  if (meta.nextOutline.trim()) {
+    parts.push(
+      `【后续方向 · 只是参考，不是要你重写一遍】
+${meta.nextOutline.trim()}
+
+注意：上面这些情节如果正文里已经发生过，就跳过，接着往后写新的。`,
+    )
   }
   parts.push(
-    `【本次任务】${instruction || '接着往下写，把本章要点推进到下一个自然的停顿处。'}\n约 ${targetWords} 字。直接给正文。`,
+    `【本次任务】${
+      instruction || '接着正文最后一句往下写，把眼下这场戏推进到下一个自然的停顿处。'
+    }
+
+只写这一次的一段，约 ${targetWords} 字（写到 500 字左右就可以停，不必凑够，更不要为了字数收尾）。
+不要重写本章开头，不要交代前情，不要写「这一章到此结束」之类的话。直接给正文。`,
   )
 
   return [
