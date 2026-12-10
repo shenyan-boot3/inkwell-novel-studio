@@ -201,13 +201,45 @@ export const ProseEditor = forwardRef<ProseEditorHandle, Props>(function ProseEd
     }
     const onBlur = () => markCaretLine(null)
 
+    /**
+     * 鼠标还没点下去，也要让人看见自己停在哪个段落。
+     * 移过去就点亮那一行，移开就撤 —— 不用先点一下才知道笔落在哪儿。
+     */
+    const hoverEl: { current: HTMLElement | null } = { current: null }
+    const clearHover = () => {
+      if (hoverEl.current) {
+        hoverEl.current.classList.remove('is-hover-line')
+        hoverEl.current = null
+      }
+    }
+    const onMove = (e: MouseEvent) => {
+      const t = e.target as HTMLElement | null
+      if (!t) return
+      let block: HTMLElement | null = t
+      while (block && block !== root && block.tagName !== 'P') block = block.parentElement
+      if (block === root) block = null
+      if (block === hoverEl.current) return
+      clearHover()
+      if (block) {
+        block.classList.add('is-hover-line')
+        hoverEl.current = block
+      }
+    }
+
     document.addEventListener('selectionchange', onSel)
+    root.addEventListener('mouseover', onMove)
+    root.addEventListener('mousemove', onMove)
+    root.addEventListener('mouseleave', clearHover)
     root.addEventListener('focus', onFocus)
     root.addEventListener('blur', onBlur)
     return () => {
       document.removeEventListener('selectionchange', onSel)
+      root.removeEventListener('mouseover', onMove)
+      root.removeEventListener('mousemove', onMove)
+      root.removeEventListener('mouseleave', clearHover)
       root.removeEventListener('focus', onFocus)
       root.removeEventListener('blur', onBlur)
+      clearHover()
     }
   }, [onSelectionChange])
 

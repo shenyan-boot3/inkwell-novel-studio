@@ -9,6 +9,8 @@ import {
   Eraser,
   ChevronDown,
   ShieldCheck,
+  AlertTriangle,
+  X,
 } from 'lucide-react'
 import { api, chatOnce, chatStream } from '../lib/api'
 import { buildPolishMessages, buildWriteMessages } from '../lib/prompts'
@@ -39,6 +41,11 @@ export function CenterStage({
   const setChapterTitle = useStore((s) => s.setChapterTitle)
   const saveToDisk = useStore((s) => s.saveToDisk)
   const notify = useStore((s) => s.notify)
+  const checkModel = useStore((s) => s.checkModel)
+  const modelStatus = useStore((s) => s.modelStatus)
+  const aiError = useStore((s) => s.aiError)
+  const setAiError = useStore((s) => s.setAiError)
+  const setSettingsOpen = useStore((s) => s.setSettingsOpen)
 
   const scrollRef = useRef<HTMLDivElement>(null)
   const abortRef = useRef<AbortController | null>(null)
@@ -57,10 +64,21 @@ export function CenterStage({
 
   const continueWrite = async () => {
     if (!meta || !currentId || busy) return
-    if (!model.apiKey) {
-      notify('先在「设置」里填入 API Key，才能让 AI 续写', 'err')
+    // 先自检：Key 有没有、网关通不通，都要在「点下去之前」说清楚
+    if (!model.apiKey.trim()) {
+      setAiError('还没填 API Key —— 没 Key 就发不出请求，点了当然没反应。点右边按钮填上，或直接点顶栏「model」那一小块。')
+      notify('缺 API Key：点顶栏 model 那块，或这里直接填', 'err')
+      setSettingsOpen(true)
       return
     }
+    const preflight = await checkModel()
+    if (!preflight) {
+      const why = useStore.getState().modelStatus.error || '网关没回应'
+      setAiError(`模型用不了：${why}`)
+      notify(`模型用不了：${why}`, 'err')
+      return
+    }
+
     const base = editorRef.current?.getText() ?? ''
     let prevText = ''
     if (idx > 0) {
@@ -79,27 +97,40 @@ export function CenterStage({
       targetWords: target,
     })
 
+    setAiError(null)
     setBusy(true)
     useStore.getState().setStreaming(true)
     abortRef.current = new AbortController()
     try {
+      let got = 0
       await chatStream(model, messages, {
         signal: abortRef.current.signal,
-        onDelta: (_chunk, full) => editorRef.current?.pushStream(full),
+        onDelta: (_chunk, full) => {
+          got = full.length
+          editorRef.current?.pushStream(full)
+        },
       })
       const streamed = editorRef.current?.getText() ?? ''
       editorRef.current?.clearStream()
       const merged = streamed.trim()
-      if (merged) {
-        editorRef.current?.setText(merged)
-        setContent(merged)
+      if (!merged) {
+        editorRef.current?.setText(base)
+        setAiError('模型连通了，但这个模型一个字都没返回（常见于空回复、额度用完、或 maxTokens 太小）。换个模型或在设置里把「单次最大输出」调大。')
+        notify('续写拿回空内容', 'err')
+        return
       }
+      editorRef.current?.setText(merged)
+      setContent(merged)
+      if (got === 0) notify('这次没写进任何字，检查模型输出设置', 'err')
     } catch (err) {
       editorRef.current?.clearStream()
       const restored = base
       editorRef.current?.setText(restored)
       const msg = (err as Error).message || ''
-      if (!msg.includes('abort')) notify(`续写中断：${msg}`, 'err')
+      if (!msg.includes('abort')) {
+        setAiError(`续写中断：${msg}`)
+        notify(`续写中断：${msg}`, 'err')
+      }
     } finally {
       setBusy(false)
       useStore.getState().setStreaming(false)
@@ -226,6 +257,39 @@ export function CenterStage({
           </button>
         )}
       </div>
+
+      {/* 续写失败的说明：留在正文上方，不会自己消失，直到你处理掉 */}
+      {aiError && (
+        <div className="shrink-0 border-b border-accent/30 bg-accent-soft/50 px-3 py-2">
+          <div className="mx-auto flex max-w-[752px] items-start gap-2">
+            <AlertTriangle size={14} className="mt-0.5 shrink-0 text-accent" />
+            <div className="min-w-0 flex-1">
+              <div className="text-[12px] font-medium text-accent">续写没有跑起来</div>
+              <div className="mt-0.5 break-words text-[11.5px] leading-relaxed text-soft">{aiError}</div>
+              <div className="mt-1.5 flex items-center gap-2">
+                <button className="btn btn-line h-6 text-[11px]" onClick={() => setSettingsOpen(true)}>
+                  打开模型设置
+                </button>
+                <button
+                  className="btn btn-line h-6 text-[11px]"
+                  onClick={() => {
+                    void checkModel()
+                  }}
+                >
+                  重新检测
+                </button>
+                <span className="text-[10.5px] text-muted">
+                  当前模型 {model.model || '未填'}
+                  {modelStatus.latency ? ` · ${modelStatus.latency}ms` : ''}
+                </span>
+              </div>
+            </div>
+            <button className="btn-icon h-6 w-6 shrink-0" onClick={() => setAiError(null)} title="知道了，关掉">
+              <X size={12} />
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* 纸面 */}
       <div ref={scrollRef} className="scroll-thin flex-1 overflow-y-auto">

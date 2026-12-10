@@ -136,7 +136,11 @@ export async function chatOnce(
       stream: false,
     }),
   })
-  return data.text ?? ''
+  const text = data.text ?? ''
+  // 空回复常常意味着额度用完 / 模型拒答 / maxTokens 太小，
+  // 静默返回空串会让人以为「点了没反应」，所以这里直接报出来
+  if (!text.trim()) throw new Error('模型返回了空内容（额度、拒答或 maxTokens 太小都可能是原因）')
+  return text
 }
 
 /** 流式续写：逐字回调 */

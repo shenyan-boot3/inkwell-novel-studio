@@ -21,6 +21,16 @@ export interface Toast {
   kind: ToastKind
 }
 
+/** 模型体检结果：顶栏那颗灯就是它的颜色，不用猜「到底能不能用」 */
+export interface ModelStatus {
+  state: 'idle' | 'checking' | 'ok' | 'fail'
+  latency?: number
+  error?: string
+  /** 网关真实返回的模型清单，点一个就能换上 */
+  models: string[]
+  checkedAt?: number
+}
+
 export interface UiPrefs {
   theme: 'light' | 'dark'
   fontFamily: 'sans' | 'serif' | 'kai'
@@ -71,6 +81,20 @@ interface Store {
 
   model: ModelConfig
   setModel: (patch: Partial<ModelConfig>) => void
+
+  /** 模型可用性（运行时状态，不持久化） */
+  modelStatus: ModelStatus
+  setModelStatus: (patch: Partial<ModelStatus>) => void
+  /** 真打一次网关，把结果写进 modelStatus；返回是否可用 */
+  checkModel: () => Promise<boolean>
+
+  /** 续写失败的原因，留在正文上方显眼处，直到手动关掉 */
+  aiError: string | null
+  setAiError: (text: string | null) => void
+
+  /** 设置面板开关：正文页的「修一下模型」要能直接把它拉起来 */
+  settingsOpen: boolean
+  setSettingsOpen: (open: boolean) => void
 
   ui: UiPrefs
   setUi: (patch: Partial<UiPrefs>) => void
@@ -183,6 +207,65 @@ export const useStore = create<Store>()(
 
       model: DEFAULT_MODEL,
       setModel: (patch) => set((s) => ({ model: { ...s.model, ...patch } })),
+
+      modelStatus: { state: 'idle', models: [] },
+      setModelStatus: (patch) => set((s) => ({ modelStatus: { ...s.modelStatus, ...patch } })),
+
+      checkModel: async () => {
+        const m = get().model
+        if (!m.apiKey.trim()) {
+          set({
+            modelStatus: {
+              state: 'fail',
+              models: get().modelStatus.models ?? [],
+              error: '还没填 API Key —— 点这里填上，或先用下面的「拉取」看看这个网关给不给模型',
+              checkedAt: Date.now(),
+            },
+          })
+          return false
+        }
+        set({ modelStatus: { ...get().modelStatus, state: 'checking', error: undefined } })
+        try {
+          const r = await api.ping(m)
+          if (r.ok) {
+            set({
+              modelStatus: {
+                state: 'ok',
+                latency: r.latency,
+                models: r.models ?? get().modelStatus.models ?? [],
+                error: undefined,
+                checkedAt: Date.now(),
+              },
+            })
+            return true
+          }
+          set({
+            modelStatus: {
+              ...get().modelStatus,
+              state: 'fail',
+              error: r.error || '网关没有回应',
+              checkedAt: Date.now(),
+            },
+          })
+          return false
+        } catch (err) {
+          set({
+            modelStatus: {
+              ...get().modelStatus,
+              state: 'fail',
+              error: (err as Error).message,
+              checkedAt: Date.now(),
+            },
+          })
+          return false
+        }
+      },
+
+      aiError: null,
+      setAiError: (text) => set({ aiError: text }),
+
+      settingsOpen: false,
+      setSettingsOpen: (open) => set({ settingsOpen: open }),
 
       ui: DEFAULT_UI,
       setUi: (patch) => set((s) => ({ ui: { ...s.ui, ...patch } })),

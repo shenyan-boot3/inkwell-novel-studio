@@ -43,10 +43,10 @@
   --prose-gap: 1.05em;
   --prose-indent: 2em;
 
-  /* 光标：正文插入符用醒目的赤橙色；鼠标的文本光标换成自绘 I 形（深芯 + 白描边），
+  /* 光标：正文插入符用醒目的赤橙色；鼠标的文本光标换成自绘 I 形（橙芯 + 深墨 + 白描边），
      白底、深底都看得见，不用再靠系统那根白线找位置。 */
   --c-caret: #e4572e;
-  --cursor-text: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='26' viewBox='0 0 18 26'%3E%3Cg fill='none' stroke='%23ffffff' stroke-width='5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 3.5v19'/%3E%3Cpath d='M4 3.5h10'/%3E%3Cpath d='M4 22.5h10'/%3E%3C/g%3E%3Cg fill='none' stroke='%231b1712' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 3.5v19'/%3E%3Cpath d='M4 3.5h10'/%3E%3Cpath d='M4 22.5h10'/%3E%3C/g%3E%3C/svg%3E") 9 13, text;
+  --cursor-text: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='34' viewBox='0 0 24 34'%3E%3Cg fill='none' stroke='%23ffffff' stroke-width='9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4v26'/%3E%3Cpath d='M4.5 4h15'/%3E%3Cpath d='M4.5 30h15'/%3E%3C/g%3E%3Cg fill='none' stroke='%23e4572e' stroke-width='5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4v26'/%3E%3Cpath d='M4.5 4h15'/%3E%3Cpath d='M4.5 30h15'/%3E%3C/g%3E%3Cg fill='none' stroke='%231b1712' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M12 5.5v23'/%3E%3C/g%3E%3C/svg%3E") 12 17, text;
 }
 
 [data-theme='dark'] {
@@ -327,6 +327,24 @@ textarea,
 [data-theme='dark'] .prose-page p.is-caret-line,
 [data-theme='dark'] .prose-page div.is-caret-line {
   background: color-mix(in srgb, var(--c-accent) 14%, transparent);
+}
+
+/* 鼠标悬着、还没点下去的那一行：也要看得见，才知道自己要落在哪儿。
+   用赭金细杠，和「已落笔」（赤橙粗杠）区分开。 */
+.prose-page p.is-hover-line {
+  background: color-mix(in srgb, var(--c-gold) 9%, transparent);
+  box-shadow: inset 2px 0 0 color-mix(in srgb, var(--c-gold) 70%, transparent);
+  border-radius: 2px;
+}
+
+[data-theme='dark'] .prose-page p.is-hover-line {
+  background: color-mix(in srgb, var(--c-gold) 16%, transparent);
+}
+
+/* 两个都有时，落笔那条更重 */
+.prose-page p.is-caret-line.is-hover-line {
+  background: color-mix(in srgb, var(--c-accent) 10%, transparent);
+  box-shadow: inset 3px 0 0 var(--c-accent);
 }
 
 /* 系统强制高对比度时交回系统光标，别跟无障碍设置打架 */

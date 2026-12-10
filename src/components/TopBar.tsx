@@ -20,6 +20,7 @@ import {
 import { api } from '../lib/api'
 import { useStore } from '../lib/store'
 import { TEMPLATE_LABEL } from '../lib/types'
+import { ModelPopover } from './ModelPopover'
 import { Meter } from './ui'
 
 interface SysStats {
@@ -45,6 +46,8 @@ export function TopBar({
 }) {
   const meta = useStore((s) => s.meta)
   const model = useStore((s) => s.model)
+  const modelStatus = useStore((s) => s.modelStatus)
+  const checkModel = useStore((s) => s.checkModel)
   const ui = useStore((s) => s.ui)
   const setUi = useStore((s) => s.setUi)
   const patchMetaSoon = useStore((s) => s.patchMetaSoon)
@@ -60,6 +63,7 @@ export function TopBar({
   const [exporting, setExporting] = useState(false)
   const [menu, setMenu] = useState(false)
   const [shelf, setShelf] = useState(false)
+  const [modelOpen, setModelOpen] = useState(false)
   const timer = useRef<ReturnType<typeof setInterval> | null>(null)
 
   useEffect(() => {
@@ -90,6 +94,32 @@ export function TopBar({
   const toggleTheme = () => {
     setUi({ theme: theme === 'light' ? 'dark' : 'light' })
   }
+
+  // 地址 / 模型名 / Key 一变就重测一次（防抖），顶栏那颗灯永远说真话
+  useEffect(() => {
+    const t = setTimeout(() => {
+      void checkModel()
+    }, 600)
+    return () => clearTimeout(t)
+  }, [model.baseUrl, model.model, model.apiKey, checkModel])
+
+  const modelDot =
+    modelStatus.state === 'checking'
+      ? 'bg-gold'
+      : modelStatus.state === 'ok'
+        ? 'bg-jade'
+        : modelStatus.state === 'fail'
+          ? 'bg-accent'
+          : model.apiKey
+            ? 'bg-gold'
+            : 'bg-muted'
+
+  const modelTone =
+    modelStatus.state === 'ok'
+      ? 'text-jade'
+      : modelStatus.state === 'fail'
+        ? 'text-accent'
+        : 'text-soft'
 
   const totalWords = meta?.chapters.reduce((n, c) => n + (c.words || 0), 0) ?? 0
   const targetWords = meta?.settings.targetWords ?? 0
@@ -276,23 +306,40 @@ export function TopBar({
 
       <div className="flex-1" />
 
-      {/* 模型 */}
-      <button
-        onClick={onOpenSettings}
-        className="group flex items-center gap-2 rounded-lg border border-line bg-surface px-2.5 py-1.5 text-left transition-colors hover:border-accent/45"
-        title="模型接入设置"
-      >
-        <span className="relative flex h-1.5 w-1.5">
-          <span
-            className={`absolute inline-flex h-full w-full rounded-full ${model.apiKey ? 'bg-jade' : 'bg-gold'}`}
-          />
-          {model.apiKey && <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-jade opacity-60" />}
-        </span>
-        <span className="flex flex-col leading-none">
-          <span className="text-[9px] font-semibold uppercase tracking-[0.14em] text-muted">model</span>
-          <span className="readout mt-0.5 max-w-[132px] truncate text-[11.5px] text-soft">{model.model || '未配置'}</span>
-        </span>
-      </button>
+      {/* 模型：点开就能看到能不能用，不用猜 */}
+      <div className="relative">
+        <button
+          onClick={() => setModelOpen((v) => !v)}
+          className="group flex items-center gap-2 rounded-lg border border-line bg-surface px-2.5 py-1.5 text-left transition-colors hover:border-accent/45"
+          title="点开：填 Key、测试连接、从网关真实列表里选模型"
+        >
+          <span className="relative flex h-1.5 w-1.5">
+            <span className={`absolute inline-flex h-full w-full rounded-full ${modelDot}`} />
+            {(modelStatus.state === 'ok' || modelStatus.state === 'checking') && (
+              <span className={`absolute inline-flex h-full w-full animate-ping rounded-full ${modelDot} opacity-60`} />
+            )}
+          </span>
+          <span className="flex flex-col leading-none">
+            <span className="text-[9px] font-semibold uppercase tracking-[0.14em] text-muted">model</span>
+            <span className={`readout mt-0.5 max-w-[132px] truncate text-[11.5px] ${modelTone}`}>
+              {model.model || '未配置'}
+            </span>
+          </span>
+          {/* 一句话说清状态，省得猜 */}
+          <span className={`shrink-0 text-[10px] ${modelTone}`}>
+            {modelStatus.state === 'checking'
+              ? '体检中'
+              : modelStatus.state === 'ok'
+                ? '可用'
+                : modelStatus.state === 'fail'
+                  ? '不可用'
+                  : model.apiKey
+                    ? '待测'
+                    : '缺 Key'}
+          </span>
+        </button>
+        {modelOpen && <ModelPopover onClose={() => setModelOpen(false)} />}
+      </div>
 
       {/* 系统读数 */}
       <div className="hidden items-center divide-x divide-line rounded-lg border border-line bg-surface lg:flex">

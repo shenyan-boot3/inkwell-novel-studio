@@ -1,0 +1,209 @@
+import { useEffect, useState } from 'react'
+import { AlertTriangle, Check, CircleSlash, Loader2, PlugZap, RefreshCw, X } from 'lucide-react'
+import { useStore } from '../lib/store'
+
+/**
+ * 「模型」小窗：点顶栏那颗标签就打开。
+ *
+ * 目的只有一个 —— 别再让人猜「到底连没连上、能不能用」。
+ * 这里把地址、模型名、Key 是否填、上次体检结果、网关真实返回的模型清单
+ * 全摊在一处，能用绿灯、不能用就说清为什么。
+ */
+export function ModelPopover({ onClose }: { onClose: () => void }) {
+  const model = useStore((s) => s.model)
+  const setModel = useStore((s) => s.setModel)
+  const status = useStore((s) => s.modelStatus)
+  const checkModel = useStore((s) => s.checkModel)
+  const setAiError = useStore((s) => s.setAiError)
+
+  const [filter, setFilter] = useState('')
+  const [pulling, setPulling] = useState(false)
+  const [showList, setShowList] = useState(false)
+
+  const hasKey = model.apiKey.trim().length > 0
+  const dot =
+    status.state === 'checking'
+      ? 'bg-gold'
+      : status.state === 'ok'
+        ? 'bg-jade'
+        : status.state === 'fail'
+          ? 'bg-accent'
+          : hasKey
+            ? 'bg-gold'
+            : 'bg-muted'
+
+  const shown = filter.trim()
+    ? status.models.filter((m) => m.toLowerCase().includes(filter.trim().toLowerCase()))
+    : status.models
+
+  const test = async () => {
+    const ok = await checkModel()
+    if (ok) setAiError(null)
+  }
+
+  const pull = async () => {
+    setPulling(true)
+    try {
+      await checkModel()
+      setShowList(true)
+    } finally {
+      setPulling(false)
+    }
+  }
+
+  // 打开时若还没体检过，自动打一次，别让人干等
+  useEffect(() => {
+    if (status.state === 'idle') void checkModel()
+  }, [status.state, checkModel])
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
+
+  return (
+    <>
+      <div className="fixed inset-0 z-40" onClick={onClose} />
+      <div className="absolute right-0 top-10 z-50 w-[380px] animate-fade-up rounded-xl border border-line bg-surface p-3 shadow-float">
+        <div className="flex items-center gap-2">
+          <span className="relative flex h-2 w-2">
+            <span className={`absolute inline-flex h-full w-full rounded-full ${dot}`} />
+            {(status.state === 'checking' || status.state === 'ok') && (
+              <span className={`absolute inline-flex h-full w-full animate-ping rounded-full ${dot} opacity-50`} />
+            )}
+          </span>
+          <span className="flex-1 text-[12.5px] font-semibold text-ink">
+            {status.state === 'checking'
+              ? '正在体检…'
+              : status.state === 'ok'
+                ? `可以用${status.latency ? ` · ${status.latency}ms` : ''}`
+                : status.state === 'fail'
+                  ? '用不了'
+                  : hasKey
+                    ? '还没体检'
+                    : '没填 API Key'}
+          </span>
+          <button className="btn-icon h-5 w-5" onClick={onClose} title="关闭">
+            <X size={12} />
+          </button>
+        </div>
+
+        {status.state === 'fail' && status.error && (
+          <div className="mt-2 flex gap-1.5 rounded-lg border border-accent/30 bg-accent-soft/40 px-2 py-1.5 text-[11px] leading-relaxed text-accent">
+            <AlertTriangle size={12} className="mt-0.5 shrink-0" />
+            <span className="break-all">{status.error}</span>
+          </div>
+        )}
+
+        <div className="mt-2.5 space-y-2">
+          <label className="block">
+            <span className="text-[10.5px] font-medium text-muted">Base URL</span>
+            <input
+              className="field mt-0.5 font-mono text-[11.5px]"
+              value={model.baseUrl}
+              onChange={(e) => setModel({ baseUrl: e.target.value })}
+              spellCheck={false}
+            />
+          </label>
+
+          <label className="block">
+            <span className="text-[10.5px] font-medium text-muted">模型名</span>
+            <div className="mt-0.5 flex gap-1.5">
+              <input
+                className="field font-mono text-[11.5px]"
+                value={model.model}
+                onChange={(e) => setModel({ model: e.target.value })}
+                spellCheck={false}
+              />
+              <button
+                className="btn btn-line h-8 shrink-0 px-2 text-[11px]"
+                onClick={pull}
+                disabled={pulling}
+                title="向网关要一次模型清单，从真实列表里挑，不用猜"
+              >
+                {pulling ? <Loader2 size={11} className="animate-spin" /> : <RefreshCw size={11} />}
+                拉取
+              </button>
+            </div>
+          </label>
+
+          <label className="block">
+            <span className="text-[10.5px] font-medium text-muted">
+              API Key {hasKey && <span className="text-jade">· 已填</span>}
+            </span>
+            <input
+              className="field mt-0.5 font-mono text-[11.5px]"
+              type="password"
+              value={model.apiKey}
+              onChange={(e) => setModel({ apiKey: e.target.value })}
+              placeholder="sk-…"
+              spellCheck={false}
+            />
+          </label>
+
+          <div className="flex items-center gap-2 pt-0.5">
+            <button className="btn btn-jade h-7 flex-1 text-[11.5px]" onClick={test} disabled={status.state === 'checking'}>
+              {status.state === 'checking' ? <Loader2 size={11} className="animate-spin" /> : <PlugZap size={11} />}
+              测试连接
+            </button>
+            {status.checkedAt && (
+              <span className="text-[10px] text-muted">
+                {new Date(status.checkedAt).toLocaleTimeString('zh-CN', { hour12: false })}
+              </span>
+            )}
+          </div>
+        </div>
+
+        {(showList || status.models.length > 0) && (
+          <div className="mt-2 rounded-lg border border-line">
+            <div className="flex items-center gap-1.5 border-b border-line/70 px-2 py-1">
+              <input
+                className="min-w-0 flex-1 bg-transparent text-[11px] text-ink outline-none placeholder:text-muted/70"
+                placeholder={`筛选（网关给了 ${status.models.length} 个）…`}
+                value={filter}
+                onChange={(e) => setFilter(e.target.value)}
+                spellCheck={false}
+              />
+              <button className="btn-icon h-4 w-4" onClick={() => setShowList(false)} title="收起">
+                <X size={10} />
+              </button>
+            </div>
+            <div className="scroll-thin max-h-40 overflow-y-auto p-1">
+              {shown.length === 0 && (
+                <div className="px-2 py-2.5 text-center text-[10.5px] text-muted">
+                  这个网关没返回模型列表，直接在上面手填模型名
+                </div>
+              )}
+              {shown.map((m) => {
+                const active = m === model.model
+                return (
+                  <button
+                    key={m}
+                    onClick={() => {
+                      setModel({ model: m })
+                      setAiError(null)
+                      void checkModel()
+                    }}
+                    className={`flex w-full items-center gap-1 rounded px-1.5 py-1 text-left font-mono text-[11px] transition-colors hover:bg-panel ${
+                      active ? 'text-accent' : 'text-soft'
+                    }`}
+                  >
+                    {active ? <Check size={10} className="shrink-0" /> : <CircleSlash size={10} className="shrink-0 opacity-0" />}
+                    <span className="truncate">{m}</span>
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+        )}
+
+        <p className="mt-2 text-[10px] leading-relaxed text-muted">
+          Key 只存在这台机器的浏览器里，不进仓库、不落盘到小说数据。国内网络一般要走本机代理（Clash 之类），代理没开会连不上。
+        </p>
+      </div>
+    </>
+  )
+}

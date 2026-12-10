@@ -1,6 +1,30 @@
 import type { Express, Request, Response } from 'express'
+import { activeProxy } from './net.js'
 
 const envKey = () => process.env.INKWELL_API_KEY || process.env.DEEPSEEK_API_KEY || process.env.OPENAI_API_KEY || ''
+
+/**
+ * 连接层失败的原因翻译成人话。
+ * 国内最常见的坑是「系统里配了代理但 Clash 没开」——
+ * Node 的 fetch 走全局 dispatcher，代理一死，所有模型请求都连不上，
+ * 界面上如果只说「failed to fetch」就等于什么都没说。
+ */
+function connectErrorText(err: Error, host: string): string {
+  const msg = (err as any)?.cause?.message || err.message || ''
+  const code = (err as any)?.cause?.code || (err as any).code || ''
+  const proxy = activeProxy()
+  const deadProxy = proxy && /ECONNREFUSED|ENOTFOUND|ETIMEDOUT|UND_ERR_CONNECT|socket hang up/i.test(`${code} ${msg}`)
+  if (deadProxy) {
+    return `连不上 ${host}：本机代理 ${proxy} 没有响应（多半是 Clash / V2Ray 没开）。开起代理，或把代理关掉改用直连，再重启墨隐。`
+  }
+  if (/ENOTFOUND/i.test(code) || /getaddrinfo/i.test(msg)) {
+    return `连不上 ${host}：域名解析失败，检查网络或代理。`
+  }
+  if (/ECONNREFUSED/i.test(code)) {
+    return `连不上 ${host}：目标地址拒绝连接，检查 Base URL 与端口。`
+  }
+  return `连不上 ${host}：${msg || '网络请求失败'}`
+}
 
 export function normalizeBase(raw?: string): string {
   let base = (raw || '').trim().replace(/\/+$/, '')
@@ -71,7 +95,10 @@ export function registerAiRoutes(app: Express) {
         signal: controller.signal,
       })
     } catch (err) {
-      res.status(502).json({ error: `连接模型服务失败：${(err as Error).message}` })
+      const host = new URL(`${base}/chat/completions`).host
+      const text = connectErrorText(err as Error, host)
+      console.warn(`[ai] ${text}`)
+      res.status(502).json({ error: text })
       return
     }
 

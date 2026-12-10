@@ -31,10 +31,12 @@ export default function App() {
   const setMemory = useStore((s) => s.setMemory)
   const setAtlas = useStore((s) => s.setAtlas)
   const addChapter = useStore((s) => s.addChapter)
+  const settingsOpen = useStore((s) => s.settingsOpen)
+  const setSettingsOpen = useStore((s) => s.setSettingsOpen)
 
   const editorRef = useRef<ProseEditorHandle>(null)
 
-  const [settingsOpen, setSettingsOpen] = useState(false)
+  const [settingsOpenLocal, setSettingsOpenLocal] = useState(false)
   const [ingestOpen, setIngestOpen] = useState(false)
   const [checkOpen, setCheckOpen] = useState(false)
   const [statsOpen, setStatsOpen] = useState(false)
@@ -189,7 +191,7 @@ export default function App() {
   return (
     <div key={activeId ?? 'boot'} className="page-turn flex h-screen flex-col">
       <TopBar
-        onOpenSettings={() => setSettingsOpen(true)}
+        onOpenSettings={() => setSettingsOpenLocal(true)}
         onSearch={() => setSearchOpen(true)}
         onNewNovel={() => setNewNovelOpen(true)}
         rightOpen={rightOpen}
@@ -237,7 +239,13 @@ export default function App() {
         )}
       </div>
 
-      <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} />
+      <SettingsModal
+        open={settingsOpenLocal || settingsOpen}
+        onClose={() => {
+          setSettingsOpenLocal(false)
+          setSettingsOpen(false)
+        }}
+      />
       <MemoryIngestModal open={ingestOpen} onClose={() => setIngestOpen(false)} />
       <MemoryEditModal entry={memoryEdit} onClose={() => setMemoryEdit(null)} onSave={saveMemory} />
       <AtlasModal draft={atlasDraft} onClose={() => setAtlasDraft(null)} onSave={saveAtlas} />
