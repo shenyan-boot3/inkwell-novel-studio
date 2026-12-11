@@ -43,6 +43,7 @@ export function PastePanel({ onDistilled }: { onDistilled: () => void }) {
   const draft = useStore((s) => s.draftSkill)
   const setDraftSkill = useStore((s) => s.setDraftSkill)
   const commitDraftSkill = useStore((s) => s.commitDraftSkill)
+  const updateSkill = useStore((s) => s.updateSkill)
 
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
@@ -210,11 +211,38 @@ export function PastePanel({ onDistilled }: { onDistilled: () => void }) {
           </div>
         </div>
       )}
+      {/* 贴下面直接摆已有的 Skill：勾一下就启用，不用再翻到右下面板 */}
+      {(meta?.skills ?? []).length > 0 && (
+        <div className="border-t border-line/60 px-2.5 pb-2">
+          <div className="flex items-center gap-1.5 pt-1.5">
+            <span className="text-[9.5px] font-medium uppercase tracking-[0.14em] text-muted">
+              已提炼的 Skill · {(meta?.skills ?? []).filter((s) => s.enabled).length} 启用
+            </span>
+          </div>
+          <div className="scroll-thin mt-1 max-h-[104px] space-y-0.5 overflow-y-auto">
+            {(meta?.skills ?? []).map((s) => (
+              <button
+                key={s.id}
+                onClick={() => updateSkill(s.id, { enabled: !s.enabled })}
+                className="flex w-full items-center gap-1.5 rounded px-1.5 py-1 text-left transition-colors hover:bg-panel/60"
+                title={s.enabled ? '点击停用（不再写进续写提示）' : '点击启用（写进续写提示）'}
+              >
+                <span
+                  className={`flex h-3 w-3 shrink-0 items-center justify-center rounded-[3px] border transition-colors ${
+                    s.enabled ? 'border-jade bg-jade text-white' : 'border-line bg-surface'
+                  }`}
+                >
+                  {s.enabled && <Check size={8} strokeWidth={3} />}
+                </span>
+                <span className={`truncate text-[11px] ${s.enabled ? 'text-ink' : 'text-muted'}`}>{s.name}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   )
 }
-
-/* ============================ Skill 面板 ============================ */
 
 export function SkillsPanel({
   onEdit,

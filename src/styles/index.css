@@ -4,23 +4,24 @@
 
 /* ============================================================
    墨隐 Inkwell · 设计系统
-   暖纸色 + 赤陶主色 + 墨青辅助色。刻意避开任何既有产品的色值组合。
+   Literary Atelier（文学书房）：暖灰白纸 + 浅卡其 + 米白 + 深棕，
+   低饱和橄榄绿做辅助强调。安静、专注、温暖、可信赖。
    ============================================================ */
 
 :root {
   /* 通道值给 Tailwind 做透明度修饰，完整色值给内联样式用 */
-  --c-paper-rgb: 244 239 228;
-  --c-surface-rgb: 252 250 245;
-  --c-panel-rgb: 239 232 217;
-  --c-ink-rgb: 36 31 25;
-  --c-soft-rgb: 84 76 66;
-  --c-muted-rgb: 138 128 115;
-  --c-line-rgb: 227 218 200;
-  --c-accent-rgb: 191 95 60;
-  --c-accent-soft-rgb: 247 230 221;
-  --c-jade-rgb: 47 107 98;
-  --c-jade-soft-rgb: 224 236 232;
-  --c-gold-rgb: 166 124 46;
+  --c-paper-rgb: 235 231 224;      /* 暖灰白 · 房间的底色 */
+  --c-surface-rgb: 250 248 243;    /* 米白 · 纸面 */
+  --c-panel-rgb: 231 225 214;      /* 浅卡其 · 面板 */
+  --c-ink-rgb: 62 52 43;           /* 深棕 · 主文字 */
+  --c-soft-rgb: 94 83 72;          /* 次级文字 */
+  --c-muted-rgb: 139 128 113;      /* 弱文字 */
+  --c-line-rgb: 216 209 196;       /* 分隔线（比卡其再浅一档） */
+  --c-accent-rgb: 116 90 63;       /* 深棕 · 主操作 */
+  --c-accent-soft-rgb: 236 230 220;
+  --c-jade-rgb: 112 124 87;        /* 低饱和橄榄绿 · 辅助强调 */
+  --c-jade-soft-rgb: 232 235 222;
+  --c-gold-rgb: 158 134 100;
 
   --c-paper: rgb(var(--c-paper-rgb));
   --c-surface: rgb(var(--c-surface-rgb));
@@ -34,35 +35,35 @@
   --c-jade: rgb(var(--c-jade-rgb));
   --c-jade-soft: rgb(var(--c-jade-soft-rgb));
   --c-gold: rgb(var(--c-gold-rgb));
-  --c-shadow: 52 42 30;
+  --c-shadow: 62 52 43;
 
   --font-ui: 'Inter', 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
-  --font-prose: 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', system-ui, sans-serif;
+  --font-prose: 'Songti SC', 'Noto Serif SC', 'Source Han Serif SC', 'SimSun', serif;
   --prose-size: 19px;
-  --prose-leading: 2;
-  --prose-gap: 1.05em;
+  --prose-leading: 2.05;
+  --prose-gap: 1.15em;
   --prose-indent: 2em;
 
-  /* 光标：正文插入符用醒目的赤橙色；鼠标的文本光标换成自绘 I 形（橙芯 + 墨线 + 白描边），
-     尺寸压到比字小一圈（约 12×18），白底、深底都看得见，又不至于挡字。 */
-  --c-caret: #e4572e;
-  --cursor-text: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='18' viewBox='0 0 12 18'%3E%3Cg fill='none' stroke='%23ffffff' stroke-width='4.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 2v14'/%3E%3Cpath d='M2.2 2h7.6'/%3E%3Cpath d='M2.2 16h7.6'/%3E%3C/g%3E%3Cg fill='none' stroke='%23e4572e' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 2v14'/%3E%3Cpath d='M2.2 2h7.6'/%3E%3Cpath d='M2.2 16h7.6'/%3E%3C/g%3E%3Cg fill='none' stroke='%231b1712' stroke-width='1' stroke-linecap='round'%3E%3Cpath d='M6 3v12'/%3E%3C/g%3E%3C/svg%3E") 6 9, text;
+  /* 光标：暖赭色的插入符，纸面上跳出来但不刺眼；I 形光标同色系。
+     尺寸压到比字小一圈（约 12×18）。 */
+  --c-caret: #a8542e;
+  --cursor-text: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='18' viewBox='0 0 12 18'%3E%3Cg fill='none' stroke='%23ffffff' stroke-width='4.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 2v14'/%3E%3Cpath d='M2.2 2h7.6'/%3E%3Cpath d='M2.2 16h7.6'/%3E%3C/g%3E%3Cg fill='none' stroke='%23a8542e' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 2v14'/%3E%3Cpath d='M2.2 2h7.6'/%3E%3Cpath d='M2.2 16h7.6'/%3E%3C/g%3E%3Cg fill='none' stroke='%233e342b' stroke-width='1' stroke-linecap='round'%3E%3Cpath d='M6 3v12'/%3E%3C/g%3E%3C/svg%3E") 6 9, text;
 }
 
 [data-theme='dark'] {
-  --c-caret: #ffb98f;
-  --c-paper-rgb: 20 18 15;
-  --c-surface-rgb: 27 24 21;
-  --c-panel-rgb: 34 30 25;
-  --c-ink-rgb: 240 232 219;
-  --c-soft-rgb: 195 184 168;
+  --c-caret: #d8a06b;
+  --c-paper-rgb: 26 23 20;
+  --c-surface-rgb: 33 30 26;
+  --c-panel-rgb: 41 37 32;
+  --c-ink-rgb: 236 230 220;
+  --c-soft-rgb: 193 183 169;
   --c-muted-rgb: 143 133 119;
-  --c-line-rgb: 47 41 34;
-  --c-accent-rgb: 224 122 80;
-  --c-accent-soft-rgb: 58 37 28;
-  --c-jade-rgb: 111 179 165;
-  --c-jade-soft-rgb: 30 48 44;
-  --c-gold-rgb: 200 160 84;
+  --c-line-rgb: 52 47 41;
+  --c-accent-rgb: 189 154 116;
+  --c-accent-soft-rgb: 55 45 36;
+  --c-jade-rgb: 152 165 120;
+  --c-jade-soft-rgb: 44 48 38;
+  --c-gold-rgb: 196 170 136;
   --c-shadow: 0 0 0;
 }
 
@@ -82,9 +83,10 @@ body {
   font-family: var(--font-ui);
   color: var(--c-ink);
   background-color: var(--c-paper);
+  /* 极淡的暖色光晕：像下午的书房，不当装饰，只让底色有层次 */
   background-image:
-    radial-gradient(1200px 600px at 12% -10%, rgba(191, 95, 60, 0.06), transparent 60%),
-    radial-gradient(900px 500px at 100% 0%, rgba(47, 107, 98, 0.05), transparent 55%);
+    radial-gradient(1100px 560px at 14% -8%, rgba(116, 90, 63, 0.05), transparent 60%),
+    radial-gradient(860px 460px at 100% 0%, rgba(112, 124, 87, 0.045), transparent 55%);
   overflow: hidden;
 }
 
@@ -119,7 +121,8 @@ body {
 @layer components {
   .card {
     @apply rounded-xl border border-line bg-surface;
-    box-shadow: 0 1px 2px rgba(var(--c-shadow), 0.04), 0 12px 28px -22px rgba(var(--c-shadow), 0.4);
+    /* 书房里的卡片：几乎不投影，靠底色差分层 */
+    box-shadow: 0 1px 2px rgb(var(--c-shadow) / 0.03), 0 10px 24px -20px rgb(var(--c-shadow) / 0.3);
   }
 
   .card-head {
@@ -213,11 +216,11 @@ body {
   }
 }
 
-/* 地图 */
+/* 地图：橄榄与深棕的低饱和晕染，网格淡到只是参考线 */
 .map-canvas {
   background-image:
-    radial-gradient(circle at 30% 25%, rgba(191, 95, 60, 0.12), transparent 45%),
-    radial-gradient(circle at 72% 70%, rgba(47, 107, 98, 0.12), transparent 45%),
+    radial-gradient(circle at 30% 25%, rgba(116, 90, 63, 0.1), transparent 45%),
+    radial-gradient(circle at 72% 70%, rgba(112, 124, 87, 0.1), transparent 45%),
     linear-gradient(to right, var(--c-line) 1px, transparent 1px),
     linear-gradient(to bottom, var(--c-line) 1px, transparent 1px);
   background-size: 100% 100%, 100% 100%, 28px 28px, 28px 28px;
@@ -231,9 +234,9 @@ body {
   letter-spacing: -0.02em;
 }
 
-/* 覆盖层 */
+/* 覆盖层：暖棕薄雾，不抢正文 */
 .overlay {
-  background: rgba(24, 20, 16, 0.42);
+  background: rgba(48, 40, 32, 0.38);
   backdrop-filter: blur(3px);
 }
 [data-theme='dark'] .overlay {

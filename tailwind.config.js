@@ -24,8 +24,8 @@ export default {
       },
       boxShadow: {
         hair: '0 0 0 1px var(--c-line)',
-        card: '0 1px 2px rgba(52, 42, 30, 0.04), 0 8px 24px -16px rgba(52, 42, 30, 0.28)',
-        float: '0 24px 60px -24px rgba(52, 42, 30, 0.35), 0 2px 8px rgba(52, 42, 30, 0.06)',
+        card: '0 1px 2px rgba(62, 52, 43, 0.03), 0 10px 28px -20px rgba(62, 52, 43, 0.25)',
+        float: '0 20px 48px -22px rgba(62, 52, 43, 0.28), 0 2px 6px rgba(62, 52, 43, 0.05)',
       },
       keyframes: {
         'fade-up': {

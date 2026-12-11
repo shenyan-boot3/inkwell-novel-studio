@@ -12,6 +12,7 @@ import {
   AlertTriangle,
   CheckCircle2,
   FolderOpen,
+  SpellCheck,
   X,
 } from 'lucide-react'
 import { api, chatOnce, chatStream } from '../lib/api'
@@ -19,6 +20,7 @@ import { buildPolishMessages, buildWriteMessages } from '../lib/prompts'
 import { chapterIndexOf, useStore } from '../lib/store'
 import { countWords } from '../lib/types'
 import { ProseEditor, type ProseEditorHandle } from './ProseEditor'
+import { ProofreadModal } from './ProofreadModal'
 
 const CHUNK = 700
 
@@ -62,6 +64,7 @@ export function CenterStage({
   const [busy, setBusy] = useState(false)
   const [selection, setSelection] = useState('')
   const [polishing, setPolishing] = useState(false)
+  const [proofOpen, setProofOpen] = useState(false)
 
   const idx = chapterIndexOf(meta, currentId)
   const words = countWords(content)
@@ -241,6 +244,14 @@ export function CenterStage({
           <ShieldCheck size={12} /> 体检
         </button>
 
+        <button
+          className="btn btn-line h-7 text-[11.5px]"
+          onClick={() => setProofOpen(true)}
+          title="找出这一章的错别字、叠字、半角标点，可以逐条替换"
+        >
+          <SpellCheck size={12} /> 校对
+        </button>
+
         {busy ? (
           <button className="btn btn-line h-7 border-accent/40 text-[11.5px] text-accent" onClick={stop}>
             <Square size={11} /> 停止
@@ -395,6 +406,17 @@ export function CenterStage({
           保存到正文
         </button>
       </div>
+
+      {/* 校对：错别字逐条替换 */}
+      <ProofreadModal
+        open={proofOpen}
+        onClose={() => setProofOpen(false)}
+        getText={() => editorRef.current?.getText() ?? content}
+        applyText={(text) => {
+          editorRef.current?.setText(text)
+          setContent(text)
+        }}
+      />
     </main>
   )
 }
