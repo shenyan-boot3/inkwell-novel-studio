@@ -1,15 +1,20 @@
 import { useEffect, useState } from 'react'
 import {
   Check,
+  CornerDownLeft,
   Download,
+  FolderOpen,
   GitBranch,
+  GripVertical,
   Loader2,
   Pencil,
   Plus,
   Trash2,
   Wand2,
+  X,
 } from 'lucide-react'
 import { api, chatOnce, parseLooseJson } from '../lib/api'
+import { distillLocally } from '../lib/distill'
 import { buildDistillMessages } from '../lib/prompts'
 import { useStore } from '../lib/store'
 import type { Skill, SkillSource } from '../lib/types'
@@ -34,46 +39,83 @@ export function PastePanel({ onDistilled }: { onDistilled: () => void }) {
   const model = useStore((s) => s.model)
   const ui = useStore((s) => s.ui)
   const setUi = useStore((s) => s.setUi)
-  const addSkill = useStore((s) => s.addSkill)
   const notify = useStore((s) => s.notify)
+  const draft = useStore((s) => s.draftSkill)
+  const setDraftSkill = useStore((s) => s.setDraftSkill)
+  const commitDraftSkill = useStore((s) => s.commitDraftSkill)
 
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
+  const [metrics, setMetrics] = useState<{ label: string; value: string }[]>([])
+  const [via, setVia] = useState<'local' | 'ai' | null>(null)
 
+  /** 提炼：有 Key 就先用 AI（读语气、读留白，比量指标细），失败或无 Key 再退回本地 */
   const distill = async () => {
-    if (!meta || !text.trim()) return
-    if (!model.apiKey) {
-      notify('先在「设置」里填入 API Key', 'err')
+    const src = text.trim()
+    if (!src) return
+    if (src.replace(/\s/g, '').length < 80) {
+      notify('太短了，贴至少两三百字，读出来才准', 'err')
       return
     }
-    setBusy(true)
-    try {
-      const raw = await chatOnce(model, buildDistillMessages(text.trim(), meta), {
-        json: true,
-        maxTokens: 1600,
-        temperature: 0.45,
-      })
-      const parsed = parseLooseJson<{ name?: string; description?: string; content?: string }>(raw)
-      if (!parsed?.content) throw new Error('AI 没有提炼出可用的规则，换个说法再试')
-      const skill: Skill = {
-        id: Math.random().toString(36).slice(2, 10),
-        name: (parsed.name || '未命名技法').slice(0, 20),
-        description: (parsed.description || '').slice(0, 60),
-        content: parsed.content.trim(),
-        source: 'distilled',
-        enabled: true,
-        createdAt: Date.now(),
+
+    if (meta && model.apiKey) {
+      setBusy(true)
+      try {
+        const raw = await chatOnce(model, buildDistillMessages(src, meta), {
+          json: true,
+          maxTokens: 1600,
+          temperature: 0.45,
+        })
+        const parsed = parseLooseJson<{ name?: string; description?: string; content?: string }>(raw)
+        if (!parsed?.content) throw new Error('AI 没给出可用规则')
+        setDraftSkill({
+          id: Math.random().toString(36).slice(2, 10),
+          name: (parsed.name || '未命名技法').slice(0, 20),
+          description: (parsed.description || '').slice(0, 60),
+          content: parsed.content.trim(),
+          source: 'distilled',
+          enabled: true,
+          createdAt: Date.now(),
+        })
+        setMetrics([])
+        setVia('ai')
+        setUi({ collapsed: { ...(ui.collapsed ?? {}), skills: false } })
+        notify('提炼好了，按住卡片拖到右下角「小说 SKILL」里放手', 'ok')
+        onDistilled()
+        return
+      } catch (err) {
+        notify(`AI 提炼没成（${(err as Error).message}），改用本地量一遍`, 'info')
+      } finally {
+        setBusy(false)
       }
-      addSkill(skill)
-      setUi({ collapsed: { ...(ui.collapsed ?? {}), skills: false } })
-      setText('')
-      notify(`已提炼出「${skill.name}」，已加入右下角 Skill`, 'ok')
-      onDistilled()
-    } catch (err) {
-      notify((err as Error).message, 'err')
-    } finally {
-      setBusy(false)
     }
+
+    distillLocal()
+  }
+
+  /** 只走本地：不连模型，量句子、段落、对话、心理、套话 */
+  const distillLocal = () => {
+    const src = text.trim()
+    if (!src) return
+    if (src.replace(/\s/g, '').length < 80) {
+      notify('太短了，贴至少两三百字，量出来才准', 'err')
+      return
+    }
+    const d = distillLocally(src)
+    setDraftSkill({
+      id: Math.random().toString(36).slice(2, 10),
+      name: d.name,
+      description: d.description,
+      content: d.content,
+      source: 'distilled',
+      enabled: true,
+      createdAt: Date.now(),
+    })
+    setMetrics(d.metrics)
+    setVia('local')
+    setUi({ collapsed: { ...(ui.collapsed ?? {}), skills: false } })
+    notify('提炼好了，按住卡片拖到右下角「小说 SKILL」里放手', 'ok')
+    onDistilled()
   }
 
   return (
@@ -84,19 +126,90 @@ export function PastePanel({ onDistilled }: { onDistilled: () => void }) {
         placeholder={
           '贴一段你满意的段落，或者直接描述想要的效果：\n「我想要冷一点的白描，短句多，不写心理活动，环境只用声音和温度带过。」'
         }
-        className="scroll-thin mx-3 mt-2.5 min-h-[110px] flex-1 resize-none rounded-md border border-line/70 bg-surface px-2.5 py-2 text-[11.5px] leading-[1.8] text-ink outline-none placeholder:text-muted/55 focus:border-accent/50"
+        className="scroll-thin mx-3 mt-2.5 min-h-[96px] flex-1 resize-none rounded-md border border-line/70 bg-surface px-2.5 py-2 text-[11.5px] leading-[1.8] text-ink outline-none placeholder:text-muted/55 focus:border-accent/50"
       />
-      <div className="flex items-center gap-2 px-3 py-2">
+
+      <div className="flex items-center gap-1.5 px-3 py-2">
         <span className="readout text-[10px] text-muted/70">{text.trim().length} 字</span>
         <button
-          className="btn btn-jade ml-auto h-7 px-2.5 text-[11.5px]"
+          className="btn btn-ghost ml-auto h-7 px-1.5 text-[10.5px] text-muted"
+          onClick={distillLocal}
+          disabled={busy || !text.trim()}
+          title="不连模型，只量句子、段落、对话、心理与套话"
+        >
+          只量本地
+        </button>
+        <button
+          className="btn btn-jade h-7 px-2.5 text-[11.5px]"
           onClick={distill}
           disabled={busy || !text.trim()}
+          title={model.apiKey ? '用 AI 读语气与留白，失败自动退回本地' : '没填 Key，会自动走本地量词'}
         >
           {busy ? <Loader2 size={11} className="animate-spin" /> : <Wand2 size={11} />}
-          {busy ? '提炼中' : '提炼出 Skill'}
+          {busy ? '提炼中' : '提炼'}
         </button>
       </div>
+
+      {draft && (
+        <div className="px-2 pb-2">
+          <div
+            draggable
+            onDragStart={(e) => {
+              e.dataTransfer.setData('text/plain', draft.id)
+              e.dataTransfer.effectAllowed = 'copy'
+              // 拖起来的时候把下面那个面板展开，才有地方放
+              setUi({ collapsed: { ...(ui.collapsed ?? {}), skills: false } })
+            }}
+            className="cursor-grab rounded-lg border border-dashed border-accent/60 bg-accent-soft/30 px-2.5 py-2 active:cursor-grabbing"
+          >
+            <div className="flex items-center gap-1.5">
+              <GripVertical size={11} className="shrink-0 text-accent/70" />
+              <span className="truncate text-[12px] font-medium text-ink">{draft.name}</span>
+              <span
+                className="shrink-0 rounded px-1 text-[9px]"
+                style={{ color: 'var(--c-accent)', background: 'color-mix(in srgb, var(--c-accent) 12%, transparent)' }}
+              >
+                {via === 'ai' ? '蒸馏·AI' : '蒸馏·本地'}
+              </span>
+            </div>
+            <p className="mt-0.5 line-clamp-2 text-[10.5px] leading-[1.65] text-soft/75">{draft.description}</p>
+
+            {metrics.length > 0 && (
+              <div className="mt-1 flex flex-wrap gap-1">
+                {metrics.map((m) => (
+                  <span key={m.label} className="rounded bg-panel/70 px-1 py-[1px] text-[9px] text-muted">
+                    {m.label} {m.value}
+                  </span>
+                ))}
+              </div>
+            )}
+
+            <div className="mt-1.5 flex items-center gap-1.5">
+              <span className="text-[9.5px] leading-tight text-muted">按住拖到下面「小说 SKILL」里</span>
+              <button
+                className="btn btn-accent ml-auto h-6 px-2 text-[10.5px]"
+                onClick={() => {
+                  commitDraftSkill()
+                  setText('')
+                  setMetrics([])
+                }}
+              >
+                <CornerDownLeft size={10} /> 直接放入
+              </button>
+              <button
+                className="btn btn-ghost h-6 px-1.5 text-[10.5px]"
+                onClick={() => {
+                  setDraftSkill(null)
+                  setMetrics([])
+                }}
+                title="丢掉这张"
+              >
+                <X size={10} />
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
@@ -113,12 +226,53 @@ export function SkillsPanel({
   const meta = useStore((s) => s.meta)
   const updateSkill = useStore((s) => s.updateSkill)
   const removeSkill = useStore((s) => s.removeSkill)
+  const draft = useStore((s) => s.draftSkill)
+  const commitDraftSkill = useStore((s) => s.commitDraftSkill)
+
+  const [over, setOver] = useState(false)
+  const [paths, setPaths] = useState<{ dir: string; files: { id: string; name: string; path: string }[] } | null>(null)
 
   const skills = meta?.skills ?? []
   const activeCount = skills.filter((s) => s.enabled).length
 
+  // skill 一改，就重新问一遍它们的文件在哪
+  useEffect(() => {
+    let alive = true
+    api
+      .skillPaths()
+      .then((r) => {
+        if (alive) setPaths({ dir: r.dir, files: r.files })
+      })
+      .catch(() => undefined)
+    return () => {
+      alive = false
+    }
+  }, [skills.length, skills.map((s) => s.name).join('|')])
+
+  const reveal = (p: string) => {
+    void api.reveal(p).catch(() => undefined)
+  }
+
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div
+      className={`flex min-h-0 flex-1 flex-col transition-colors ${over ? 'bg-accent-soft/40' : ''}`}
+      onDragOver={(e) => {
+        if (!draft) return
+        e.preventDefault()
+        e.dataTransfer.dropEffect = 'copy'
+        setOver(true)
+      }}
+      onDragLeave={(e) => {
+        // 只有真的离开这一块才撤高亮
+        if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node)) setOver(false)
+      }}
+      onDrop={(e) => {
+        if (!draft) return
+        e.preventDefault()
+        setOver(false)
+        commitDraftSkill()
+      }}
+    >
       <div className="flex items-center justify-between px-3 pt-2">
         <span className="text-[10.5px] text-muted/80">
           已启用 {activeCount} / {skills.length} · 启用的会写进续写提示
@@ -128,14 +282,20 @@ export function SkillsPanel({
         </button>
       </div>
 
+      {over && (
+        <div className="mx-2 mt-1 rounded-md border border-dashed border-accent/70 bg-accent-soft/60 px-2 py-1.5 text-center text-[10.5px] text-accent">
+          松手，「{draft?.name}」就放进来了
+        </div>
+      )}
+
       <div className="scroll-thin mt-1 min-h-0 flex-1 overflow-y-auto px-2 pb-2">
-        {skills.length === 0 && (
+        {skills.length === 0 && !over && (
           <div className="mx-1 mt-1 rounded-md border border-dashed border-line/80 px-3 py-5 text-center text-[11px] leading-[1.8] text-muted/80">
             还没有 Skill。
             <br />
-            可以贴 GitHub 上的 SKILL.md 链接导入，
+            在上面的「贴」里提炼一段写法，
             <br />
-            也可以在「贴」里提炼自己的写法。
+            按住卡片拖到这里就能收进来。
           </div>
         )}
 
@@ -177,6 +337,17 @@ export function SkillsPanel({
             </button>
 
             <span className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100">
+              <button
+                className="btn-icon h-5 w-5"
+                onClick={() => {
+                  const f = paths?.files.find((x) => x.id === s.id)
+                  if (f) reveal(f.path)
+                  else if (paths) reveal(paths.dir)
+                }}
+                title={paths?.files.find((x) => x.id === s.id)?.path ?? '在文件夹里定位这份 skill'}
+              >
+                <FolderOpen size={9} />
+              </button>
               <button className="btn-icon h-5 w-5" onClick={() => onEdit(s)} title="编辑">
                 <Pencil size={9} />
               </button>
@@ -190,6 +361,26 @@ export function SkillsPanel({
             </span>
           </div>
         ))}
+      </div>
+
+      {/* 告诉作者：这些东西到底存在哪个文件里 */}
+      <div className="border-t border-line/70 px-2.5 py-1.5">
+        <div className="flex items-center gap-1.5">
+          <FolderOpen size={10} className="shrink-0 text-muted" />
+          <span className="min-w-0 flex-1 truncate font-mono text-[9.5px] text-muted/85" title={paths?.dir}>
+            {paths?.dir ?? '正在定位…'}
+          </span>
+          <button
+            className="btn btn-ghost h-5 shrink-0 px-1 text-[9.5px] text-muted hover:text-accent"
+            onClick={() => paths && reveal(paths.dir)}
+            title="打开 skill 所在文件夹"
+          >
+            打开
+          </button>
+        </div>
+        <div className="mt-0.5 text-[9px] leading-relaxed text-muted/70">
+          每个 Skill 存成一份 .md，改完这里会自动同步；鼠标移到条目上点文件夹图标可直接定位。
+        </div>
       </div>
     </div>
   )

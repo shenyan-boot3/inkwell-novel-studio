@@ -322,11 +322,81 @@ export async function readMeta(): Promise<ProjectMeta> {
 }
 
 export async function writeMeta(meta: ProjectMeta): Promise<ProjectMeta> {
-  const { id, metaFile } = await activePaths()
+  const { id, metaFile, dir } = await activePaths()
   const next = { ...meta, updatedAt: Date.now() }
   await writeJson(metaFile, next)
   await syncSummary(id, next)
+  await syncSkillFiles(dir, next.skills ?? [])
   return next
+}
+
+/** 文件名里不能出现的字符换成下划线，并保证不撞车 */
+function safeFile(name: string, used: Set<string>): string {
+  const base = (name || 'skill')
+    .replace(/[\\/:*?"<>|\r\n\t]/g, '_')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 40) || 'skill'
+  let file = `${base}.md`
+  let i = 2
+  while (used.has(file)) {
+    file = `${base}-${i}.md`
+    i += 1
+  }
+  used.add(file)
+  return file
+}
+
+/**
+ * 每个 Skill 落成一份真文件，放在 <项目>/skills/ 里。
+ * 这样作者能在资源管理器里直接找到、改、拷走，而不是只存在于某个 json 字段。
+ */
+async function syncSkillFiles(projectDirPath: string, skills: ProjectMeta['skills']) {
+  const dir = path.join(projectDirPath, 'skills')
+  try {
+    await fs.mkdir(dir, { recursive: true })
+    const used = new Set<string>()
+    const keep = new Set<string>()
+    for (const s of skills) {
+      const file = safeFile(s.name, used)
+      keep.add(file)
+      const body = [
+        '---',
+        `name: ${s.name}`,
+        `description: ${(s.description || '').replace(/\n/g, ' ')}`,
+        `source: ${s.source}`,
+        `enabled: ${s.enabled ? 'true' : 'false'}`,
+        `createdAt: ${new Date(s.createdAt || Date.now()).toISOString()}`,
+        `id: ${s.id}`,
+        '---',
+        '',
+        s.content || '',
+        '',
+      ].join('\n')
+      await fs.writeFile(path.join(dir, file), body, 'utf8')
+    }
+    // 删掉已经不存在的 skill 的旧文件
+    for (const f of await fs.readdir(dir)) {
+      if (f.endsWith('.md') && !keep.has(f)) await fs.rm(path.join(dir, f), { force: true })
+    }
+  } catch {
+    /* 写不了文件也不影响主流程 */
+  }
+}
+
+/** 给界面用：skill 目录与每个文件的真实路径（顺手把文件补齐） */
+export async function skillPaths() {
+  const { id, dir } = await activePaths()
+  const meta = await readMeta()
+  const skillsDir = path.join(dir, 'skills')
+  await syncSkillFiles(dir, meta.skills ?? [])
+  const used = new Set<string>()
+  const files = (meta.skills ?? []).map((s) => ({
+    id: s.id,
+    name: s.name,
+    path: path.join(skillsDir, safeFile(s.name, used)),
+  }))
+  return { projectId: id, dir: skillsDir, files }
 }
 
 const chapterFile = (chaptersDir: string, id: string) => path.join(chaptersDir, `${id}.json`)

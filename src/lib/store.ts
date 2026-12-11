@@ -1,4 +1,4 @@
-import { create } from 'zustand'
+﻿import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { api } from './api'
 import { recordDaily } from './stats'
@@ -101,6 +101,17 @@ interface Store {
   hideModel: (name: string) => void
   unhideModel: (name: string) => void
   unhideAll: () => void
+
+  /** 刚提炼出来、还没放进 Skill 面板的草稿卡 */
+  draftSkill: Skill | null
+  setDraftSkill: (skill: Skill | null) => void
+  /** 把草稿卡收进 Skill 面板 */
+  commitDraftSkill: () => void
+
+  /** 最近一次「保存到正文」的结果，用来定位文件 */
+  lastSaved: { file: string; path: string; dir: string; words: number } | null
+  clearLastSaved: () => void
+  revealLastSaved: () => Promise<void>
 
   ui: UiPrefs
   setUi: (patch: Partial<UiPrefs>) => void
@@ -280,6 +291,32 @@ export const useStore = create<Store>()(
         })),
       unhideModel: (name) => set((s) => ({ hiddenModels: s.hiddenModels.filter((m) => m !== name) })),
       unhideAll: () => set({ hiddenModels: [] }),
+
+      draftSkill: null,
+      setDraftSkill: (skill) => set({ draftSkill: skill }),
+      commitDraftSkill: () => {
+        const d = get().draftSkill
+        if (!d) return
+        const meta = get().meta
+        if (!meta) return
+        // 同名同内容就不重复加
+        const exists = (meta.skills ?? []).some((s) => s.name === d.name && s.content === d.content)
+        if (!exists) get().patchMeta({ skills: [...(meta.skills ?? []), d] })
+        set({ draftSkill: null })
+        get().notify(exists ? `「${d.name}」已经在列表里了` : `已把「${d.name}」放进 Skill`, exists ? 'info' : 'ok')
+      },
+
+      lastSaved: null,
+      clearLastSaved: () => set({ lastSaved: null }),
+      revealLastSaved: async () => {
+        const s = get().lastSaved
+        if (!s) return
+        try {
+          await api.reveal(s.path)
+        } catch (err) {
+          get().notify((err as Error).message, 'err')
+        }
+      },
 
       ui: DEFAULT_UI,
       setUi: (patch) => set((s) => ({ ui: { ...s.ui, ...patch } })),
@@ -501,7 +538,7 @@ export const useStore = create<Store>()(
         try {
           await api.saveChapter(currentId, { title: chapterTitle, content })
           const result = await api.exportChapter(currentId, meta.settings.textDir)
-          set({ dirty: false, savedAt: Date.now() })
+          set({ dirty: false, savedAt: Date.now(), lastSaved: result })
           const m = get().meta
           if (m) {
             const chapters = m.chapters.map((c) =>

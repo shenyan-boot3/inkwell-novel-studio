@@ -110,6 +110,16 @@ export const api = {
     }),
 
   net: () => request<{ proxy: string | null }>('/api/net'),
+
+  /** 在系统文件管理器里定位到某个文件 */
+  reveal: (path: string) =>
+    request<{ ok: boolean }>('/api/reveal', { method: 'POST', body: JSON.stringify({ path }) }),
+
+  /** Skill 落在磁盘上的真实位置 */
+  skillPaths: () =>
+    request<{ projectId: string; dir: string; files: { id: string; name: string; path: string }[] }>(
+      '/api/skills/paths',
+    ),
 }
 
 export interface ChatMessage {

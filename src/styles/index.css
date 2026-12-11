@@ -43,10 +43,10 @@
   --prose-gap: 1.05em;
   --prose-indent: 2em;
 
-  /* 光标：正文插入符用醒目的赤橙色；鼠标的文本光标换成自绘 I 形（橙芯 + 深墨 + 白描边），
-     白底、深底都看得见，不用再靠系统那根白线找位置。 */
+  /* 光标：正文插入符用醒目的赤橙色；鼠标的文本光标换成自绘 I 形（橙芯 + 墨线 + 白描边），
+     尺寸压到比字小一圈（约 12×18），白底、深底都看得见，又不至于挡字。 */
   --c-caret: #e4572e;
-  --cursor-text: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='34' viewBox='0 0 24 34'%3E%3Cg fill='none' stroke='%23ffffff' stroke-width='9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4v26'/%3E%3Cpath d='M4.5 4h15'/%3E%3Cpath d='M4.5 30h15'/%3E%3C/g%3E%3Cg fill='none' stroke='%23e4572e' stroke-width='5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4v26'/%3E%3Cpath d='M4.5 4h15'/%3E%3Cpath d='M4.5 30h15'/%3E%3C/g%3E%3Cg fill='none' stroke='%231b1712' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M12 5.5v23'/%3E%3C/g%3E%3C/svg%3E") 12 17, text;
+  --cursor-text: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='18' viewBox='0 0 12 18'%3E%3Cg fill='none' stroke='%23ffffff' stroke-width='4.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 2v14'/%3E%3Cpath d='M2.2 2h7.6'/%3E%3Cpath d='M2.2 16h7.6'/%3E%3C/g%3E%3Cg fill='none' stroke='%23e4572e' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 2v14'/%3E%3Cpath d='M2.2 2h7.6'/%3E%3Cpath d='M2.2 16h7.6'/%3E%3C/g%3E%3Cg fill='none' stroke='%231b1712' stroke-width='1' stroke-linecap='round'%3E%3Cpath d='M6 3v12'/%3E%3C/g%3E%3C/svg%3E") 6 9, text;
 }
 
 [data-theme='dark'] {

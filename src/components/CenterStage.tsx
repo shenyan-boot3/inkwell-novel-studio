@@ -10,6 +10,8 @@ import {
   ChevronDown,
   ShieldCheck,
   AlertTriangle,
+  CheckCircle2,
+  FolderOpen,
   X,
 } from 'lucide-react'
 import { api, chatOnce, chatStream } from '../lib/api'
@@ -47,6 +49,9 @@ export function CenterStage({
   const setAiError = useStore((s) => s.setAiError)
   const setSettingsOpen = useStore((s) => s.setSettingsOpen)
   const hideModel = useStore((s) => s.hideModel)
+  const lastSaved = useStore((s) => s.lastSaved)
+  const clearLastSaved = useStore((s) => s.clearLastSaved)
+  const revealLastSaved = useStore((s) => s.revealLastSaved)
 
   const scrollRef = useRef<HTMLDivElement>(null)
   const abortRef = useRef<AbortController | null>(null)
@@ -329,6 +334,34 @@ export function CenterStage({
           </div>
         </div>
       </div>
+
+      {/* 刚保存到哪：写清路径，一键在资源管理器里定位 */}
+      {lastSaved && (
+        <div className="shrink-0 border-t border-jade/30 bg-jade-soft/40 px-3 py-1.5">
+          <div className="mx-auto flex max-w-[752px] items-center gap-2">
+            <CheckCircle2 size={13} className="shrink-0 text-jade" />
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-[11.5px] text-soft">
+                已写入 <span className="font-mono text-ink">{lastSaved.dir}\{lastSaved.file}</span>
+                <span className="ml-1 text-muted">· {lastSaved.words} 字</span>
+              </div>
+              <div className="truncate font-mono text-[9.5px] text-muted/80" title={lastSaved.path}>
+                {lastSaved.path}
+              </div>
+            </div>
+            <button
+              className="btn btn-jade h-6 shrink-0 px-2 text-[11px]"
+              onClick={() => void revealLastSaved()}
+              title="在资源管理器里选中这个文件"
+            >
+              <FolderOpen size={11} /> 打开文件夹
+            </button>
+            <button className="btn-icon h-6 w-6 shrink-0" onClick={clearLastSaved} title="收起">
+              <X size={11} />
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* 底部操作条 */}
       <div className="flex h-[52px] shrink-0 items-center gap-3 border-t border-line bg-surface/85 px-3 backdrop-blur">

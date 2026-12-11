@@ -12,6 +12,7 @@ import {
   TrendingUp,
 } from 'lucide-react'
 import { api, chatOnce, parseLooseJson } from '../lib/api'
+import { checkLocally } from '../lib/checkup'
 import { buildContinuityMessages } from '../lib/prompts'
 import { dailyDeltas, loadDaily } from '../lib/stats'
 import { useStore } from '../lib/store'
@@ -49,16 +50,35 @@ export function ContinuityModal({ open, onClose }: { open: boolean; onClose: () 
   const [loading, setLoading] = useState(false)
   const [result, setResult] = useState<CheckResult | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [isLocal, setIsLocal] = useState(true)
 
-  const run = async () => {
+  /** 本地扫：不连模型，查重复段落、人名异写、引号、长句、套话 */
+  const runLocal = () => {
+    if (!meta || !currentId) return
+    const idx = meta.chapters.findIndex((c) => c.id === currentId)
+    const prev = idx > 0 ? '' : ''
+    const names = [
+      ...(meta.memory ?? []).filter((m) => m.kind === '人物').map((m) => m.title.trim()),
+      ...(meta.atlas?.characters ?? []).map((c) => c.name.trim()),
+    ].filter((n) => n.length >= 2 && n.length <= 4)
+    const avg = meta.chapters.length
+      ? Math.round(meta.chapters.reduce((n, c) => n + (c.words || 0), 0) / meta.chapters.length)
+      : 0
+    const res = checkLocally(content, prev, [...new Set(names)], countWords(content), avg)
+    setResult({ score: res.score, summary: res.summary, issues: res.issues })
+    setIsLocal(true)
+    setError(null)
+  }
+
+  /** AI 深查：有 Key 才用，读情节与设定冲突 */
+  const runAI = async () => {
     if (!meta || !currentId) return
     if (!model.apiKey) {
-      setError('先在「设置」里填入 API Key')
+      setError('没填 API Key。上面的本地扫描不用模型，已经查了重复、人名、引号、长句和套话。')
       return
     }
     setLoading(true)
     setError(null)
-    setResult(null)
     try {
       const idx = meta.chapters.findIndex((c) => c.id === currentId)
       let prev = ''
@@ -81,6 +101,7 @@ export function ContinuityModal({ open, onClose }: { open: boolean; onClose: () 
         summary: parsed.summary ?? '',
         issues: (parsed.issues ?? []).filter((i) => i.problem).slice(0, 10),
       })
+      setIsLocal(false)
     } catch (err) {
       setError((err as Error).message)
     } finally {
@@ -92,7 +113,7 @@ export function ContinuityModal({ open, onClose }: { open: boolean; onClose: () 
     if (!open) return
     setResult(null)
     setError(null)
-    void run()
+    runLocal()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open])
 
@@ -110,10 +131,14 @@ export function ContinuityModal({ open, onClose }: { open: boolean; onClose: () 
       footer={
         <>
           <span className="mr-auto text-[11px] text-muted">
-            检查范围：{countWords(content)} 字 · {meta?.memory.length ?? 0} 条记忆
+            {isLocal ? '本地扫描' : 'AI 深查'} · {countWords(content)} 字 · {meta?.memory.length ?? 0} 条记忆
           </span>
-          <button className="btn btn-ghost h-8" onClick={run} disabled={loading}>
-            <RefreshCw size={12} /> 重新检查
+          <button className="btn btn-ghost h-8" onClick={runLocal} disabled={loading} title="不用模型，查重复段落、人名异写、引号、长句、套话">
+            <RefreshCw size={12} /> 本地扫
+          </button>
+          <button className="btn btn-line h-8" onClick={runAI} disabled={loading} title="用模型读情节与设定冲突">
+            {loading ? <Loader2 size={12} className="animate-spin" /> : <Sparkles size={12} />}
+            AI 深查
           </button>
           <button className="btn btn-accent h-8 px-4" onClick={onClose}>
             关闭

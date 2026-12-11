@@ -17,6 +17,7 @@ import {
   moveChapter,
   readChapter,
   readMeta,
+  skillPaths,
   writeChapter,
   writeMeta,
 } from './store.js'
@@ -177,6 +178,42 @@ app.post('/api/skills/import', async (req, res) => {
     res.json(skill)
   } catch (err) {
     res.status(400).json({ error: (err as Error).message })
+  }
+})
+
+/* ---------------- Skill 文件位置 ---------------- */
+app.get('/api/skills/paths', async (_req, res) => {
+  try {
+    res.json(await skillPaths())
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message })
+  }
+})
+
+/* ---------------- 在文件管理器里定位 ---------------- */
+app.post('/api/reveal', async (req, res) => {
+  try {
+    const target = String(req.body?.path ?? '')
+    if (!target) {
+      res.status(400).json({ error: '没有给出路径' })
+      return
+    }
+    if (!fs.existsSync(target)) {
+      res.status(404).json({ error: `文件不在了：${target}` })
+      return
+    }
+    const { spawn } = await import('node:child_process')
+    if (process.platform === 'win32') {
+      // explorer 打开成功也返回 1，别当失败
+      spawn('explorer.exe', [`/select,${target}`], { detached: true, stdio: 'ignore' }).unref()
+    } else if (process.platform === 'darwin') {
+      spawn('open', ['-R', target], { detached: true, stdio: 'ignore' }).unref()
+    } else {
+      spawn('xdg-open', [path.dirname(target)], { detached: true, stdio: 'ignore' }).unref()
+    }
+    res.json({ ok: true })
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message })
   }
 })
 

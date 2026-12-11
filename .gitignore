@@ -9,6 +9,7 @@ dist-ssr/
 
 # 运行时数据（你的稿子，不进仓库）
 data/
+data/**/skills/
 正文/
 导出/
 备份/
