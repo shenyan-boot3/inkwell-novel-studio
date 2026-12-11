@@ -10,13 +10,13 @@
 
 :root {
   /* 通道值给 Tailwind 做透明度修饰，完整色值给内联样式用 */
-  --c-paper-rgb: 235 231 224;      /* 暖灰白 · 房间的底色 */
-  --c-surface-rgb: 250 248 243;    /* 米白 · 纸面 */
-  --c-panel-rgb: 231 225 214;      /* 浅卡其 · 面板 */
+  --c-paper-rgb: 244 239 228;      /* 暖纸白 · 回到原来的亮度 */
+  --c-surface-rgb: 252 250 245;    /* 米白 · 纸面 */
+  --c-panel-rgb: 239 232 217;      /* 浅卡其 · 回到原来的亮度 */
   --c-ink-rgb: 62 52 43;           /* 深棕 · 主文字 */
   --c-soft-rgb: 94 83 72;          /* 次级文字 */
   --c-muted-rgb: 139 128 113;      /* 弱文字 */
-  --c-line-rgb: 216 209 196;       /* 分隔线（比卡其再浅一档） */
+  --c-line-rgb: 227 218 200;       /* 分隔线（回到原来的亮度） */
   --c-accent-rgb: 116 90 63;       /* 深棕 · 主操作 */
   --c-accent-soft-rgb: 236 230 220;
   --c-jade-rgb: 112 124 87;        /* 低饱和橄榄绿 · 辅助强调 */
@@ -52,18 +52,18 @@
 
 [data-theme='dark'] {
   --c-caret: #d8a06b;
-  --c-paper-rgb: 26 23 20;
-  --c-surface-rgb: 33 30 26;
-  --c-panel-rgb: 41 37 32;
-  --c-ink-rgb: 236 230 220;
-  --c-soft-rgb: 193 183 169;
-  --c-muted-rgb: 143 133 119;
-  --c-line-rgb: 52 47 41;
-  --c-accent-rgb: 189 154 116;
-  --c-accent-soft-rgb: 55 45 36;
-  --c-jade-rgb: 152 165 120;
-  --c-jade-soft-rgb: 44 48 38;
-  --c-gold-rgb: 196 170 136;
+  --c-paper-rgb: 24 21 18;
+  --c-surface-rgb: 32 29 25;
+  --c-panel-rgb: 40 36 30;
+  --c-ink-rgb: 240 232 220;
+  --c-soft-rgb: 197 187 173;
+  --c-muted-rgb: 148 138 124;
+  --c-line-rgb: 54 49 42;
+  --c-accent-rgb: 196 160 121;
+  --c-accent-soft-rgb: 58 47 37;
+  --c-jade-rgb: 158 171 126;
+  --c-jade-soft-rgb: 45 49 39;
+  --c-gold-rgb: 202 176 141;
   --c-shadow: 0 0 0;
 }
 
