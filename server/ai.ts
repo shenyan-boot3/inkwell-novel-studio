@@ -57,6 +57,140 @@ function upstreamError(status: number, text: string) {
 }
 
 export function registerAiRoutes(app: Express) {
+  /**
+   * 智能选模型：把网关给的模型挨个快速测一遍，按「能用 + 延迟低 + 质量好」打分排序。
+   * 每个模型只发一次极短的对话（max_tokens 32），并发跑，超时 12 秒掐断。
+   * 用不了的（401/404/空回复/只出思维链）直接标出来，前端会把它们藏起来。
+   */
+  app.post('/api/ai/benchmark', async (req: Request, res: Response) => {
+    const { baseUrl, apiKey, models } = req.body as {
+      baseUrl?: string
+      apiKey?: string
+      models?: string[]
+    }
+    const base = normalizeBase(baseUrl)
+    const key = (apiKey || '').trim() || envKey()
+    const list = Array.from(new Set((models ?? []).map((m) => String(m).trim()).filter(Boolean))).slice(0, 40)
+
+    if (!key) {
+      res.json({ ok: false, error: '缺少 API Key', results: [] })
+      return
+    }
+    if (!list.length) {
+      res.json({ ok: false, error: '没有可测的模型：先点「拉取」拿到模型清单', results: [] })
+      return
+    }
+
+    interface Result {
+      model: string
+      ok: boolean
+      ms: number
+      score: number
+      sample: string
+      error?: string
+      /** 质量分（0-100）：正文完整、不像思维链、长度合理 */
+      quality: number
+    }
+
+    const testOne = async (name: string): Promise<Result> => {
+      const started = Date.now()
+      const fail = (error: string, quality = 0): Result => ({
+        model: name,
+        ok: false,
+        ms: Date.now() - started,
+        score: 0,
+        quality,
+        sample: '',
+        error,
+      })
+      try {
+        const r = await fetch(`${base}/chat/completions`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
+          body: JSON.stringify({
+            model: name,
+            messages: [
+              {
+                role: 'system',
+                content: '你是中文小说写手。只输出一句不超过三十字的描写，不要解释、不要思维过程。',
+              },
+              { role: 'user', content: '写一句夜里的巷子，冷一点。' },
+            ],
+            max_tokens: 64,
+            temperature: 0.7,
+            stream: false,
+          }),
+          signal: AbortSignal.timeout(12_000),
+        })
+        const text = await r.text()
+        const ms = Date.now() - started
+        if (!r.ok) {
+          const { status, message } = upstreamError(r.status, text)
+          const hint =
+            status === 401 || status === 403
+              ? '（Key 无权用这个模型）'
+              : status === 404
+                ? '（模型名不对）'
+                : status === 429
+                  ? '（限流或额度不足）'
+                  : ''
+          return fail(`${status}：${message.slice(0, 120)}${hint}`)
+        }
+        let content = ''
+        let reasoning = ''
+        try {
+          const j = JSON.parse(text)
+          const msg = j?.choices?.[0]?.message ?? {}
+          content = typeof msg.content === 'string' ? msg.content : ''
+          reasoning = typeof msg.reasoning_content === 'string' ? msg.reasoning_content : ''
+        } catch {
+          return fail('返回不是合法 JSON')
+        }
+        const clean = content.trim()
+        if (!clean) {
+          return fail(reasoning ? '只返回思维链，正文为空' : '正文为空', 10)
+        }
+        // 质量：长度合理（8-200 字）、无思维链泄漏、无常见错误话术
+        let quality = 60
+        if (clean.length >= 8 && clean.length <= 200) quality += 25
+        else if (clean.length > 0 && clean.length < 8) quality += 8
+        if (!/无法|抱歉|作为.*模型|I can't|error/i.test(clean)) quality += 15
+        if (reasoning && reasoning.length > clean.length * 3) quality -= 20
+        quality = Math.max(0, Math.min(100, quality))
+
+        // 分数 = 质量 55% + 速度 45%。速度用对数衰减：
+        // 100ms=100 分，500ms≈78，1s≈66，2s≈55，5s≈41 —— 快的明显占优，慢的也不会被一棍子打死
+        const speed = Math.max(0, Math.min(100, Math.round(100 - Math.log2(Math.max(1, ms) / 100) * 12)))
+        const score = Math.round(quality * 0.55 + speed * 0.45)
+        return { model: name, ok: true, ms, score, quality, sample: clean.slice(0, 40) }
+      } catch (err) {
+        return fail(connectErrorText(err as Error, new URL(`${base}/chat/completions`).host))
+      }
+    }
+
+    // 并发跑，控制 5 路，别把网关打爆
+    const results: Result[] = new Array(list.length)
+    let cursor = 0
+    await Promise.all(
+      Array.from({ length: Math.min(5, list.length) }, async () => {
+        while (cursor < list.length) {
+          const i = cursor++
+          results[i] = await testOne(list[i])
+        }
+      }),
+    )
+
+    const ranked = [...results].sort((a, b) => {
+      if (a.ok !== b.ok) return a.ok ? -1 : 1
+      return b.score - a.score
+    })
+    const best = ranked.find((r) => r.ok)
+    console.log(
+      `[ai] benchmark ${list.length} 个模型：${ranked.map((r) => `${r.model}=${r.ok ? r.score : 'FAIL'}`).join(' ')} → 推荐 ${best?.model ?? '无'}`,
+    )
+    res.json({ ok: !!best, results: ranked, recommended: best?.model ?? null })
+  })
+
   app.post('/api/ai/chat', async (req: Request, res: Response) => {
     const body = req.body as ChatBody
     const base = normalizeBase(body.baseUrl)

@@ -130,6 +130,26 @@ export const api = {
       '/api/skills/paths',
     ),
 
+  /** 智能选模型：并发快速测一遍，按延迟+质量打分，自动推荐最优 */
+  benchmark: (cfg: ModelConfig, models: string[]) =>
+    request<{
+      ok: boolean
+      error?: string
+      recommended: string | null
+      results: {
+        model: string
+        ok: boolean
+        ms: number
+        score: number
+        quality: number
+        sample: string
+        error?: string
+      }[]
+    }>('/api/ai/benchmark', {
+      method: 'POST',
+      body: JSON.stringify({ baseUrl: cfg.baseUrl, apiKey: cfg.apiKey, models }),
+    }),
+
   /** 把续写/体检/提炼各自真正用到的请求形态各打一遍 */
   selfcheck: (cfg: ModelConfig) =>
     request<{

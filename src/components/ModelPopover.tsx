@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { AlertTriangle, Check, CircleSlash, ListChecks, Loader2, PlugZap, RefreshCw, Sparkles, X } from 'lucide-react'
+import { AlertTriangle, Check, CircleSlash, ListChecks, Loader2, PlugZap, RefreshCw, Sparkles, Wand2, X } from 'lucide-react'
 import { chatOnce, api } from '../lib/api'
 import { useStore } from '../lib/store'
 
@@ -28,6 +28,19 @@ export function ModelPopover({ onClose }: { onClose: () => void }) {
   )
   const [checking, setChecking] = useState(false)
 
+  type BenchResult = {
+    model: string
+    ok: boolean
+    ms: number
+    score: number
+    quality: number
+    sample: string
+    error?: string
+  }
+  const [bench, setBench] = useState<BenchResult[] | null>(null)
+  const [benching, setBenching] = useState(false)
+  const [benchNote, setBenchNote] = useState('')
+
   /** 全面自检：续写用流式、体检/提炼用 JSON，各自打一遍，谁不行一目了然 */
   const selfcheck = async () => {
     setChecking(true)
@@ -44,8 +57,50 @@ export function ModelPopover({ onClose }: { onClose: () => void }) {
   }
 
   const hiddenModels = useStore((s) => s.hiddenModels)
+  const hideModels = useStore((s) => s.hideModels)
   const unhideModel = useStore((s) => s.unhideModel)
   const unhideAll = useStore((s) => s.unhideAll)
+
+  /**
+   * 智能选模型：并发快速测所有模型，按质量 70% + 速度 30% 打分。
+   * 自动切到最优的那个，把用不了的全部隐藏（当前模型除外）。
+   */
+  const smartPick = async () => {
+    setBenching(true)
+    setBench(null)
+    setBenchNote('')
+    try {
+      let models = status.models
+      if (!models.length) {
+        const p = await api.ping(model)
+        models = p.models ?? []
+      }
+      if (!models.length) {
+        setBenchNote('这个网关不提供模型清单，只能手填模型名后逐个测')
+        return
+      }
+      const r = await api.benchmark(model, models)
+      setBench(r.results ?? [])
+      const bad = (r.results ?? []).filter((x) => !x.ok).map((x) => x.model)
+      if (bad.length) hideModels(bad)
+      if (r.recommended) {
+        setModel({ model: r.recommended, maxTokens: Math.max(model.maxTokens, 1024) })
+        setAiError(null)
+        void checkModel()
+        const best = r.results.find((x) => x.model === r.recommended)
+        setBenchNote(
+          `已选中 ${r.recommended} · 评分 ${best?.score ?? 0}（质量 ${best?.quality ?? 0}，${best?.ms ?? 0}ms）` +
+            (bad.length ? ` · 已隐藏 ${bad.length} 个用不了的` : ''),
+        )
+      } else {
+        setBenchNote('这些模型没有一个能用，检查 Key 和 Base URL')
+      }
+    } catch (err) {
+      setBenchNote(`没跑成：${(err as Error).message}`)
+    } finally {
+      setBenching(false)
+    }
+  }
 
   const hasKey = model.apiKey.trim().length > 0
   const dot =
@@ -148,6 +203,41 @@ export function ModelPopover({ onClose }: { onClose: () => void }) {
           <div className="mt-2 flex gap-1.5 rounded-lg border border-accent/30 bg-accent-soft/40 px-2 py-1.5 text-[11px] leading-relaxed text-accent">
             <AlertTriangle size={12} className="mt-0.5 shrink-0" />
             <span className="break-all">{status.error}</span>
+          </div>
+        )}
+
+        {/* 智能选模型：一键测完所有模型，自动挑最快最稳的 */}
+        <button
+          className="btn btn-accent mt-2 h-8 w-full text-[11.5px]"
+          onClick={smartPick}
+          disabled={benching}
+          title="并发快测所有模型，按质量与延迟打分，自动选中最优、隐藏用不了的"
+        >
+          {benching ? <Loader2 size={12} className="animate-spin" /> : <Wand2 size={12} />}
+          {benching ? '正在测所有模型…' : '智能选模型（自动挑最快最稳的）'}
+        </button>
+        {benchNote && (
+          <div className="mt-1.5 rounded-lg border border-jade/30 bg-jade-soft/40 px-2 py-1.5 text-[11px] leading-relaxed text-soft">
+            {benchNote}
+          </div>
+        )}
+        {bench && bench.length > 0 && (
+          <div className="scroll-thin mt-1.5 max-h-36 space-y-0.5 overflow-y-auto rounded-lg border border-line p-1">
+            {bench.map((b) => (
+              <div key={b.model} className="flex items-center gap-1.5 rounded px-1.5 py-1 text-[10.5px]">
+                {b.ok ? <Check size={10} className="shrink-0 text-jade" /> : <X size={10} className="shrink-0 text-accent" />}
+                <span className={`min-w-0 flex-1 truncate font-mono ${b.ok ? 'text-ink' : 'text-muted line-through'}`}>
+                  {b.model}
+                </span>
+                {b.ok ? (
+                  <span className="shrink-0 text-muted">
+                    分 <span className="readout text-soft">{b.score}</span> · {b.ms}ms
+                  </span>
+                ) : (
+                  <span className="shrink-0 text-accent/80">{b.error?.slice(0, 24)}</span>
+                )}
+              </div>
+            ))}
           </div>
         )}
 

@@ -105,6 +105,7 @@ interface Store {
   /** 被判定用不了的模型：从下拉清单里藏起来，别再让人点到 */
   hiddenModels: string[]
   hideModel: (name: string) => void
+  hideModels: (names: string[]) => void
   unhideModel: (name: string) => void
   unhideAll: () => void
 
@@ -300,6 +301,10 @@ export const useStore = create<Store>()(
       hideModel: (name) =>
         set((s) => ({
           hiddenModels: name && !s.hiddenModels.includes(name) ? [...s.hiddenModels, name] : s.hiddenModels,
+        })),
+      hideModels: (names) =>
+        set((s) => ({
+          hiddenModels: Array.from(new Set([...s.hiddenModels, ...names.filter((n) => n && n !== s.model.model)])),
         })),
       unhideModel: (name) => set((s) => ({ hiddenModels: s.hiddenModels.filter((m) => m !== name) })),
       unhideAll: () => set({ hiddenModels: [] }),
