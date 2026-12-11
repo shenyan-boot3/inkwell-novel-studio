@@ -97,23 +97,52 @@ export function registerAiRoutes(app: Express) {
     } catch (err) {
       const host = new URL(`${base}/chat/completions`).host
       const text = connectErrorText(err as Error, host)
-      console.warn(`[ai] ${text}`)
+      console.warn(`[ai] 连接失败 base=${base} model=${model} :: ${text}`)
       res.status(502).json({ error: text })
       return
+    }
+
+    // 有些模型的上限比 4096 小，被 400 一次就自动降档重试，别让作者去猜
+    if (!upstream.ok && upstream.status === 400 && payload.max_tokens) {
+      const peek = await upstream.clone().text().catch(() => '')
+      if (/max_tokens|max_completion|too large|exceed/i.test(peek)) {
+        const tried = [Math.max(256, Math.floor(Number(payload.max_tokens) / 4)), 1024, 512, 256]
+        for (const size of [...new Set(tried)]) {
+          console.warn(`[ai] max_tokens=${payload.max_tokens} 被拒，降到 ${size} 重试`)
+          payload.max_tokens = size
+          try {
+            upstream = await fetch(`${base}/chat/completions`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
+              body: JSON.stringify(payload),
+              signal: controller.signal,
+            })
+          } catch (err) {
+            res.status(502).json({ error: connectErrorText(err as Error, new URL(`${base}/chat/completions`).host) })
+            return
+          }
+          if (upstream.ok) break
+          const again = await upstream.clone().text().catch(() => '')
+          if (!/max_tokens|max_completion|too large|exceed/i.test(again)) break
+        }
+      }
     }
 
     if (!upstream.ok) {
       const text = await upstream.text().catch(() => '')
       const { status, message } = upstreamError(upstream.status, text)
+      console.warn(`[ai] 上游 ${status} base=${base} model=${model} :: ${message.slice(0, 300)}`)
       // 中转站最常见的坑：模型名不在它的清单里，直接 404
       const hint =
-        status === 429
-          ? '（限流或额度用完了：等一会儿，或换一个模型／换一把 Key）'
-          : status === 402 || /insufficient|balance|quota|额度/i.test(message)
-            ? '（账户余额或额度不够了）'
-            : status === 404 || /model[^\n]{0,40}(not found|not exist|invalid|不存在)/i.test(message)
-              ? '（多半是模型名不对：设置 → 模型接入 点「拉取」，从列表里选一个）'
-              : ''
+        status === 401 || status === 403
+          ? '（Key 不对，或这把 Key 没有这个模型的权限）'
+          : status === 429
+            ? '（限流或额度用完了：等一会儿，或换一个模型／换一把 Key）'
+            : status === 402 || /insufficient|balance|quota|额度/i.test(message)
+              ? '（账户余额或额度不够了）'
+              : status === 404 || /model[^\n]{0,40}(not found|not exist|invalid|不存在)/i.test(message)
+                ? '（多半是模型名不对：设置 → 模型接入 点「拉取」，从列表里选一个）'
+                : ''
       res.status(status === 401 ? 401 : 502).json({ error: `模型服务返回 ${status}：${message}${hint}` })
       return
     }
@@ -228,40 +257,181 @@ export function registerAiRoutes(app: Express) {
     }
   })
 
+  /**
+   * 全面自检：把「续写」「体检」「提炼」各自真正用到的请求形态各打一遍。
+   * 有的网关普通对话通、但流式不通，或者不支持 response_format(json)，
+   * 那样就会出现「测试连接说能用，一续写就挂」。这里一次说清。
+   */
+  app.post('/api/ai/selfcheck', async (req: Request, res: Response) => {
+    const { baseUrl, apiKey, model } = req.body as ChatBody
+    const base = normalizeBase(baseUrl)
+    const key = (apiKey || '').trim() || envKey()
+    const useModel = (model || 'deepseek-chat').trim()
+    if (!key) {
+      res.json({ ok: false, error: '缺少 API Key', checks: [] })
+      return
+    }
+
+    type Check = { key: string; label: string; ok: boolean; detail: string; ms: number }
+    const checks: Check[] = []
+
+    const call = async (label: string, key: string, body: Record<string, unknown>, readStream = false) => {
+      const started = Date.now()
+      try {
+        const r = await fetch(`${base}/chat/completions`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
+          body: JSON.stringify({ model: useModel, messages: [{ role: 'user', content: '回一个字：好' }], max_tokens: 16, ...body }),
+          signal: AbortSignal.timeout(40_000),
+        })
+        const text = await r.text()
+        if (!r.ok) {
+          const { status, message } = upstreamError(r.status, text)
+          checks.push({ key, label, ok: false, detail: `${status}：${message.slice(0, 200)}`, ms: Date.now() - started })
+          return
+        }
+        let got = ''
+        if (readStream) {
+          got = /content":"([^"]*)"/.exec(text)?.[1] ?? (text.includes('data:') ? '收到流' : '')
+        } else {
+          try {
+            const j = JSON.parse(text)
+            got = j?.choices?.[0]?.message?.content ?? ''
+          } catch {
+            got = ''
+          }
+        }
+        checks.push({
+          key,
+          label,
+          ok: !!got.trim(),
+          detail: got.trim() ? `返回：${got.trim().slice(0, 30)}` : '接口 200，但正文为空',
+          ms: Date.now() - started,
+        })
+      } catch (err) {
+        checks.push({
+          key,
+          label,
+          ok: false,
+          detail: connectErrorText(err as Error, new URL(`${base}/chat/completions`).host),
+          ms: Date.now() - started,
+        })
+      }
+    }
+
+    await call('普通对话（体检 · 提炼 · 词句）', 'chat', { stream: false })
+    await call('流式续写', 'stream', { stream: true }, true)
+    await call('JSON 结构化（体检结果 / 提炼规则）', 'json', {
+      stream: false,
+      response_format: { type: 'json_object' },
+      messages: [{ role: 'user', content: '只输出 JSON：{"ok":true}' }],
+    })
+
+    const ok = checks.every((c) => c.ok)
+    console.log(
+      `[ai] selfcheck base=${base} model=${useModel} :: ${checks.map((c) => `${c.key}=${c.ok ? 'ok' : 'FAIL'}`).join(' ')}`,
+    )
+    res.json({ ok, checks, model: useModel })
+  })
+
   app.post('/api/ai/ping', async (req: Request, res: Response) => {
     const { baseUrl, apiKey, model } = req.body as ChatBody
     const base = normalizeBase(baseUrl)
     const key = (apiKey || '').trim() || envKey()
+    const useModel = (model || 'deepseek-chat').trim()
     if (!key) {
       res.status(400).json({ ok: false, error: '缺少 API Key' })
       return
     }
+
     const started = Date.now()
+    let models: string[] = []
+    let listOk = false
+    let listError = ''
+
+    // 第一步：能不能拿到模型清单。
+    // 注意：很多中转站即使 Key 不对也照样返回 /models，
+    // 所以「列表能拉」绝不能当成「能用」，只当参考。
     try {
-      const r = await fetch(`${base}/models`, { headers: { Authorization: `Bearer ${key}` } })
+      const r = await fetch(`${base}/models`, {
+        headers: { Authorization: `Bearer ${key}` },
+        signal: AbortSignal.timeout(15_000),
+      })
       if (r.ok) {
         const data = (await r.json()) as any
-        const models = Array.isArray(data?.data) ? data.data.map((m: any) => m.id) : []
-        res.json({ ok: true, latency: Date.now() - started, models, model })
-        return
+        models = Array.isArray(data?.data) ? data.data.map((m: any) => m.id) : []
+        listOk = true
+      } else {
+        listError = `HTTP ${r.status}`
       }
-    } catch {
-      /* 有些网关不支持 /models，退化为一次极小的对话 */
+    } catch (err) {
+      listError = (err as Error).message
     }
+
+    // 第二步：真的发一次对话。这才是「能不能用」的唯一证据。
+    let chatOk = false
+    let chatError = ''
+    let sample = ''
     try {
       const r = await fetch(`${base}/chat/completions`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
-        body: JSON.stringify({ model: model || 'deepseek-chat', messages: [{ role: 'user', content: 'ping' }], max_tokens: 1 }),
+        body: JSON.stringify({
+          model: useModel,
+          messages: [{ role: 'user', content: '回一个字：好' }],
+          max_tokens: 16,
+          temperature: 0.2,
+          stream: false,
+        }),
+        signal: AbortSignal.timeout(30_000),
       })
       const text = await r.text()
-      if (!r.ok) {
-        res.status(200).json({ ok: false, error: `HTTP ${r.status}: ${text.slice(0, 200)}` })
-        return
+      if (r.ok) {
+        let content = ''
+        try {
+          const j = JSON.parse(text)
+          content = j?.choices?.[0]?.message?.content ?? ''
+        } catch {
+          /* 非 JSON */
+        }
+        if (content.trim()) {
+          chatOk = true
+          sample = content.trim().slice(0, 40)
+        } else {
+          chatError = '接口返回 200，但正文是空的（额度、内容过滤或 max_tokens 太小）'
+        }
+      } else {
+        const { status, message } = upstreamError(r.status, text)
+        const hint =
+          status === 401 || status === 403
+            ? '（Key 不对或没有这个模型的权限）'
+            : status === 404
+              ? '（模型名不对，从「拉取」的清单里选一个）'
+              : status === 429
+                ? '（限流或额度用完）'
+                : status === 400 && /max_tokens|max_completion/i.test(message)
+                  ? '（max_tokens 超过这个模型的上限）'
+                  : ''
+        chatError = `${status}：${message}${hint}`
       }
-      res.json({ ok: true, latency: Date.now() - started, models: [], model })
     } catch (err) {
-      res.json({ ok: false, error: (err as Error).message })
+      chatError = connectErrorText(err as Error, new URL(`${base}/chat/completions`).host)
     }
+
+    console.log(
+      `[ai] ping base=${base} model=${useModel} list=${listOk ? models.length : listError} chat=${chatOk ? 'ok' : chatError}`,
+    )
+
+    res.json({
+      ok: chatOk,
+      latency: Date.now() - started,
+      models,
+      model: useModel,
+      listOk,
+      listError,
+      chatOk,
+      sample,
+      error: chatOk ? undefined : chatError || (listOk ? '模型列表能拉到，但对话调不通' : '连不上'),
+    })
   })
 }

@@ -77,12 +77,17 @@ export function CenterStage({
       setSettingsOpen(true)
       return
     }
-    const preflight = await checkModel()
-    if (!preflight) {
-      const why = useStore.getState().modelStatus.error || '网关没回应'
-      setAiError(`模型用不了：${why}`)
-      notify(`模型用不了：${why}`, 'err')
-      return
+    // 刚体检过 60 秒内就不再重复打一遍，省得每次续写都多等两趟
+    const st = useStore.getState().modelStatus
+    const fresh = st.state === 'ok' && st.checkedAt && Date.now() - st.checkedAt < 60_000
+    if (!fresh) {
+      const preflight = await checkModel()
+      if (!preflight) {
+        const why = useStore.getState().modelStatus.error || '网关没回应'
+        setAiError(`模型用不了：${why}`)
+        notify(`模型用不了：${why}`, 'err')
+        return
+      }
     }
 
     const base = editorRef.current?.getText() ?? ''

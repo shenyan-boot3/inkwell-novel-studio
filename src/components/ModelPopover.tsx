@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import { AlertTriangle, Check, CircleSlash, Loader2, PlugZap, RefreshCw, Sparkles, X } from 'lucide-react'
-import { chatOnce } from '../lib/api'
+import { AlertTriangle, Check, CircleSlash, ListChecks, Loader2, PlugZap, RefreshCw, Sparkles, X } from 'lucide-react'
+import { chatOnce, api } from '../lib/api'
 import { useStore } from '../lib/store'
 
 /**
@@ -23,6 +23,25 @@ export function ModelPopover({ onClose }: { onClose: () => void }) {
   const [showHidden, setShowHidden] = useState(false)
   const [sample, setSample] = useState<string | null>(null)
   const [sampling, setSampling] = useState(false)
+  const [checks, setChecks] = useState<{ key: string; label: string; ok: boolean; detail: string; ms: number }[] | null>(
+    null,
+  )
+  const [checking, setChecking] = useState(false)
+
+  /** 全面自检：续写用流式、体检/提炼用 JSON，各自打一遍，谁不行一目了然 */
+  const selfcheck = async () => {
+    setChecking(true)
+    setChecks(null)
+    try {
+      const r = await api.selfcheck(model)
+      setChecks(r.checks ?? [])
+      if (r.error) setAiError(r.error)
+    } catch (err) {
+      setAiError((err as Error).message)
+    } finally {
+      setChecking(false)
+    }
+  }
 
   const hiddenModels = useStore((s) => s.hiddenModels)
   const unhideModel = useStore((s) => s.unhideModel)
@@ -111,9 +130,11 @@ export function ModelPopover({ onClose }: { onClose: () => void }) {
             {status.state === 'checking'
               ? '正在体检…'
               : status.state === 'ok'
-                ? `可以用${status.latency ? ` · ${status.latency}ms` : ''}`
+                ? `对话可用${status.latency ? ` · ${status.latency}ms` : ''}`
                 : status.state === 'fail'
-                  ? '用不了'
+                  ? status.listOk
+                    ? '列表能拉，但对话调不通'
+                    : '用不了'
                   : hasKey
                     ? '还没体检'
                     : '没填 API Key'}
@@ -127,6 +148,13 @@ export function ModelPopover({ onClose }: { onClose: () => void }) {
           <div className="mt-2 flex gap-1.5 rounded-lg border border-accent/30 bg-accent-soft/40 px-2 py-1.5 text-[11px] leading-relaxed text-accent">
             <AlertTriangle size={12} className="mt-0.5 shrink-0" />
             <span className="break-all">{status.error}</span>
+          </div>
+        )}
+
+        {status.state === 'ok' && status.sample && (
+          <div className="mt-2 rounded-lg border border-jade/30 bg-jade-soft/40 px-2 py-1.5 text-[11px] leading-relaxed text-soft">
+            <span className="text-jade">真的回了一句：</span>
+            {status.sample}
           </div>
         )}
 
@@ -186,6 +214,35 @@ export function ModelPopover({ onClose }: { onClose: () => void }) {
               试写一句
             </button>
           </div>
+
+          <button
+            className="btn btn-line h-7 w-full text-[11.5px]"
+            onClick={selfcheck}
+            disabled={checking}
+            title="续写走流式、体检和提炼走 JSON，各自打一遍"
+          >
+            {checking ? <Loader2 size={11} className="animate-spin" /> : <ListChecks size={11} />}
+            {checking ? '逐项自检中…' : '全面自检（续写 / 体检 / 提炼）'}
+          </button>
+
+          {checks && checks.length > 0 && (
+            <div className="space-y-1 rounded-lg border border-line bg-panel/30 p-1.5">
+              {checks.map((c) => (
+                <div key={c.key} className="flex items-start gap-1.5 text-[10.5px] leading-relaxed">
+                  {c.ok ? (
+                    <Check size={10} className="mt-[3px] shrink-0 text-jade" />
+                  ) : (
+                    <X size={10} className="mt-[3px] shrink-0 text-accent" />
+                  )}
+                  <span className="min-w-0 flex-1">
+                    <span className={c.ok ? 'text-soft' : 'text-accent'}>{c.label}</span>
+                    <span className="ml-1 text-muted">· {c.ms}ms</span>
+                    <span className="mt-0.5 block break-all text-muted/85">{c.detail}</span>
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
 
           {sample && (
             <div className="rounded-lg border border-jade/30 bg-jade-soft/40 px-2 py-1.5 text-[11.5px] leading-relaxed text-soft">

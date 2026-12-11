@@ -1,4 +1,4 @@
-﻿import { create } from 'zustand'
+import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { api } from './api'
 import { recordDaily } from './stats'
@@ -29,6 +29,12 @@ export interface ModelStatus {
   /** 网关真实返回的模型清单，点一个就能换上 */
   models: string[]
   checkedAt?: number
+  /** 模型清单拉得到吗（拉得到 ≠ 能用） */
+  listOk?: boolean
+  /** 真的发一次对话成功了吗 —— 这才是「能不能用」 */
+  chatOk?: boolean
+  /** 体检时模型回的原文，给人看一眼 */
+  sample?: string
 }
 
 export interface UiPrefs {
@@ -252,6 +258,9 @@ export const useStore = create<Store>()(
                 models: r.models ?? get().modelStatus.models ?? [],
                 error: undefined,
                 checkedAt: Date.now(),
+                listOk: r.listOk,
+                chatOk: true,
+                sample: r.sample,
               },
             })
             return true
@@ -260,6 +269,9 @@ export const useStore = create<Store>()(
             modelStatus: {
               ...get().modelStatus,
               state: 'fail',
+              models: r.models?.length ? r.models : get().modelStatus.models,
+              listOk: r.listOk,
+              chatOk: false,
               error: r.error || '网关没有回应',
               checkedAt: Date.now(),
             },

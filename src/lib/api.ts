@@ -81,7 +81,16 @@ export const api = {
     }>('/api/system'),
 
   ping: (cfg: ModelConfig) =>
-    request<{ ok: boolean; latency?: number; models?: string[]; error?: string }>('/api/ai/ping', {
+    request<{
+      ok: boolean
+      latency?: number
+      models?: string[]
+      error?: string
+      listOk?: boolean
+      listError?: string
+      chatOk?: boolean
+      sample?: string
+    }>('/api/ai/ping', {
       method: 'POST',
       body: JSON.stringify({ baseUrl: cfg.baseUrl, apiKey: cfg.apiKey, model: cfg.model }),
     }),
@@ -120,6 +129,18 @@ export const api = {
     request<{ projectId: string; dir: string; files: { id: string; name: string; path: string }[] }>(
       '/api/skills/paths',
     ),
+
+  /** 把续写/体检/提炼各自真正用到的请求形态各打一遍 */
+  selfcheck: (cfg: ModelConfig) =>
+    request<{
+      ok: boolean
+      error?: string
+      model?: string
+      checks: { key: string; label: string; ok: boolean; detail: string; ms: number }[]
+    }>('/api/ai/selfcheck', {
+      method: 'POST',
+      body: JSON.stringify({ baseUrl: cfg.baseUrl, apiKey: cfg.apiKey, model: cfg.model }),
+    }),
 }
 
 export interface ChatMessage {
